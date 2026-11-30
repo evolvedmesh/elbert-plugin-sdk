@@ -1,136 +1,129 @@
 # Elbert plugin SDK
 
-Types, build tooling, documentation and a sample for writing [Elbert](../elbert) plugins.
-Published as `@evolvedmesh/elbert-plugin-sdk`. Releases are cut by semantic-release, so commit
-messages must be Conventional Commits. Don't commit or push unless asked.
+Types, components, build tooling, documentation and samples for writing
+[Elbert](https://github.com/evolvedmesh/elbert) plugins and themes. This is **plugin API 2**, for
+Elbert's Rust + GPUI rewrite (its `rewrite/gpui` branch): pages are TSX drawn with Elbert's own
+components. API 1 (the Flutter app, Remote Flutter Widgets templates) belongs to the 1.x releases;
+don't bring `.rfwtxt` or Dart references back here.
 
-- `types/elbert.d.ts` is **the** API contract: the global `elbert` object a plugin calls. It must
-  match what Elbert's host implements in `../elbert/lib/plugins/` (`runtime/plugin_prelude.dart`
-  for the JS surface, `api/*.dart` for the handlers, `runtime/plugin_manifest.dart` for the
-  manifest).
-  - Change both sides together.
-  - Prefer adding to changing. Installed plugins depend on every name.
-  - A breaking change bumps `kPluginApiVersion` in the host and `apiVersion` here.
-- **Bun is the whole toolchain**: package manager (`bun install`, `bun.lock`), runtime and bundler.
-  Don't introduce npm/pnpm/yarn, Node-only tooling or esbuild. Biome lints and formats
-  (`biome.json`); `types/` is exempt from `noExplicitAny`/`noConfusingVoidType` on purpose.
-- `bin/elbert-plugin.ts` is the CLI, a Bun script (`#!/usr/bin/env bun`) with `fflate` (zip) as its
-  only dependency, and has these commands:
-  - `build`: `Bun.build` → one IIFE (`format: 'iife'`, `target: 'browser'`) at `dist/plugin.js`.
-  - `dev` lives in `bin/dev.ts` (see "The dev loop" below).
-  - `check`: manifest validation plus a bracket lint of templates. It does **not** fully parse
-    RFW.
-  - `pack`: zips the plugin into `<id>-<version>.elbx`. It skips dot entries and `*.map`, so a
-    `dist/` left behind by `dev` never ships its source map or `.elbert/`.
-  - `build` empties `dist/` but keeps the folder and `.elbert/`, because a running Elbert may be
-    watching it.
-  - `Bun.build` is always called with `throw: false`. Bun ≥ 1.2 throws on a failed build
-    otherwise, which once killed the `dev` loop on the first typo.
-  - `init`: scaffolds a plugin (or a theme with `--theme`) from the templates in `bin/init.ts`, which
-    must always produce a project that passes `check` and loads in Elbert. It never overwrites a file.
-    Change a template and re-run the smoke test: `init` into a temp dir with `--sdk file:<this repo>`,
-    `bun install`, `bun run check`, `bun run pack`.
-  - `version`.
-- `examples/radio-browser` is the sample plugin. It shows a section with its own phone dock,
-  pages and templates, streams, a settings page, a track action and plugin storage. Elbert's
-  `test/plugin_host_test.dart` runs it, so keep it building.
-- **Themes** are packages with `"type": "theme"`: no `entry`, no permissions, a `theme.json` instead.
-  `types/theme.d.ts` and `bin/theme.ts` (used by `check`, `build` and `dev`) mirror the host's
-  `lib/theme/theme_pack.dart` - change them together. That includes the string keys
-  (`theme_strings.dart`), the component fields (`theme_components.dart`), the slots and the widget
-  names a template may not reuse. `examples/dusk-theme` is the sample, built by
-  `bun run theme:build` as part of `check`; Elbert's `test/theme_background_test.dart` loads it when
-  `ELBERT_SAMPLE_THEME` points at its `dist/`. A theme is data only, so don't add anything to
-  `theme.json` that needs logic or access; the decoration widgets (`GradientFill`, `Orb`,
-  `Particles`, `Waves`, `Spin`, `Drift`, `Pulse`) are in `docs/widgets.md` under "Decoration".
-- **Layouts** (`docs/layouts.md`): Home, the sidebar and the dock as data. Themes ship them as
-  `layouts` in `theme.json`; plugin routes with `layout: true` render `data.blocks` with them.
-  `types/layout.d.ts` and `bin/layout.ts` (the validator `check` runs on a theme's `layouts`, and
-  whose tables generate the schemas) mirror the host's `lib/models/page_layout.dart`. Change them
-  together, including the block catalogue, the ranges and the error wording.
-  - `bin/lucide-names.ts` is **generated** from the host's `lucide_icon_table.dart` by
-    `bun scripts/gen-lucide-names.ts`. Rerun it when Elbert upgrades its Lucide package; an icon
-    `check` accepts must be one Elbert accepts.
-  - `bun run docs:check` validates every JSON example in `docs/layouts.md` against the layout rules,
-    and compiles its TypeScript.
-- `docs/` is the developer documentation: getting started, the manifest, the API, templates, the
-  widget reference, themes, permissions, packaging and runtime packs. `docs/widgets.md` is derived from
-  `../elbert/lib/plugins/ui/widgets/lib_*.dart`; when a widget or argument changes there, change
-  it here.
+Published as `@evolvedmesh/elbert-plugin-sdk`. Releases are cut by semantic-release (`main`, and
+`dev` as a prerelease), so commit messages must be Conventional Commits. Don't commit or push unless
+asked.
+
+## The host, and what mirrors it
+
+`types/elbert.d.ts` is **the** API contract: the global `elbert` object a plugin calls. Everything
+below mirrors code in Elbert's rewrite (paths relative to a checkout of it); change both sides
+together.
+
+| Here | In Elbert |
+|-|-|
+| `types/elbert.d.ts` | `crates/elbert-plugins/src/prelude.js` (the JS surface), `host.rs` and `api/` (calls the plugin crate answers), `crates/elbert-app/src/plugins/calls.rs` (calls that need the running app) |
+| `src/components.ts`, `src/jsx-runtime.ts` | `crates/elbert-app/src/plugins/render/` |
+| `bin/manifest.ts`, `test/manifest-cases.json` | `crates/elbert-plugins/src/manifest.rs`; `tests/manifest_cases.rs` runs the same cases |
+| `types/theme.d.ts`, `bin/theme.ts` | `crates/elbert-ui/src/theme/pack.rs` |
+| `types/layout.d.ts`, `bin/layout.ts` | `crates/elbert-services/src/layout/` |
+| `bin/lucide-names.ts` (generated) | `crates/elbert-ui/assets/icons/codepoints.json` |
+| the protocol in `bin/dev.ts` | `crates/elbert-plugins/src/dev/` |
+
+- Prefer adding to changing: installed plugins depend on every name, prop and error code. A breaking
+  change bumps the host's API version and `apiVersion` here.
+- **A new component** is an export in `src/components.ts` with typed props, a case in the host's
+  renderer, a section in `docs/components.md` (a test checks every export is named there) and,
+  ideally, a use in `examples/gallery`.
+- Elbert's repository keeps its own copy of the SDK at `packages/plugin-sdk` (`@elbert/plugin-sdk`),
+  which its bundled plugins and host tests use: the host checks that every component *that* copy
+  exports is drawn, and runs *that* copy's manifest cases. This repository is the published one and
+  also has themes, the layout validator and the cookbook. Shared files differ only in the package
+  name and formatting, so carry a change to both.
+
+## Commands
+
+**Bun is the whole toolchain**: package manager (`bun install`, `bun.lock`), runtime, bundler and
+test runner. Don't introduce npm/pnpm/yarn, Node-only tooling or esbuild.
 
 ```shell
 bun install
-bun run check            # tsc (CLI + sample), biome check, sample build — what CI runs
+bun run check            # what CI runs: tsc, Biome, schemas, doc snippets, the three samples, tests
 bun run fix              # biome check --write
+bun run schemas          # rewrite schemas/ from the tables in bin/
+bun run icons            # rewrite bin/lucide-names.ts; ELBERT_DIR=<rewrite checkout> (default ../elbert)
 bun run example:pack     # → dist/
 ```
 
-- `schemas/*.schema.json` are **generated** by `scripts/gen-schemas.ts` from the tables in `bin/theme.ts`
-  (colour roles, components, string keys, slots); `bun run schemas` rewrites them and `check` fails if
-  they are stale. Biome ignores the folder. `init` points new projects' `$schema` at them.
-- `scripts/check-docs.ts` (in `check`) compiles every ```ts block in `docs/cookbook.md` against
-  `types/elbert.d.ts` and runs every JSON block in the "Recipes" section of `docs/themes.md` through the
-  theme rules. A recipe that stops compiling or validating is a docs bug.
+- `schemas/*.schema.json` are **generated** by `scripts/gen-schemas.ts` and `check` fails if they are
+  stale. Biome ignores the folder. `init` points new projects' `$schema` at them.
+- `scripts/check-docs.ts` compiles every `ts`/`tsx` block in `docs/cookbook.md` and
+  `docs/layouts.md` against the SDK, validates the JSON layouts in `docs/layouts.md`, and runs the
+  background example and the "Recipes" of `docs/themes.md` through the theme rules. A snippet that
+  stops compiling or validating is a docs bug.
+- `biome.json` turns the `a11y` rules off (a component's `role` prop is a text style, not ARIA), and
+  `types/` is exempt from `noExplicitAny`/`noConfusingVoidType` on purpose.
+- Releases run semantic-release under `bunx --bun`; the version bump is `scripts/set-version.ts`
+  (no `@semantic-release/npm`).
 
-Releases: semantic-release under `bunx --bun`; the version bump is `scripts/set-version.ts`
-(no `@semantic-release/npm`).
+## The CLI (`bin/elbert-plugin.ts`)
+
+A Bun script with `fflate` (zip) as the package's only dependency.
+
+- `build`: validates, then `Bun.build` → one IIFE (`format: 'iife'`, `target: 'browser'`) at the
+  manifest's `entry` in `dist/`, from `src/index.tsx` (or `.ts`). A theme has no code: its files are
+  copied. `dist/` is emptied but the folder and `.elbert/` are kept, because a running Elbert may be
+  watching it. `Bun.build` is always called with `throw: false`; otherwise a failed build throws,
+  which once killed the `dev` loop on the first typo.
+- `check`: the manifest rules, a theme's rules, and a lint of `src/` (a call whose permission isn't
+  asked for, a permission never used, an icon name Elbert can't draw).
+- `pack`: zips `dist/` into `<id>-<version>.elbx`, skipping dot entries and `*.map`.
+- `init`: scaffolds a plugin (or a theme with `--theme`) from the templates in `bin/init.ts`, which
+  must always produce a project that passes `check`, builds and packs (the tests do this) and loads
+  in Elbert. It never overwrites a file.
+- `dev` (`bin/dev.ts`), `version`.
 
 ## The dev loop (`bin/dev.ts`)
 
-`elbert-plugin dev` builds into `dist/` and rebuilds on any change under the project (one
-recursive `fs.watch`; `dist/`, `node_modules/`, `.git` and dot-paths ignored). It writes a file
-**only when its bytes changed**, and atomically by rename. Elbert relies on this to tell a
-template edit from a code edit:
+Builds into `dist/` and rebuilds on any change under the project. It writes a file **only when its
+bytes changed**, atomically by rename; an edit with no effect on the output reloads nothing, which is
+correct.
 
-- If only `ui/*.rfwtxt` changed, Elbert re-parses those libraries in place and open pages keep
-  their data.
-- Anything else restarts the engine (`PluginHost.reloadPlugin`). Pages reopen on the same route
-  with their `page.state`.
-
-A comment-only edit prints "no output change" and reloads nothing; that is correct, not a bug.
+In Elbert, a change to anything but a source map restarts the plugin's engine (pages reopen on the
+same route with their `page.state` and `elbert.dev.persist` values); a theme is applied again.
 
 Two transports, both active at once:
 
-- **This machine, through `dist/.elbert/`:**
-  - Elbert writes `log.jsonl` (log lines, dev issues, reload results, plugin state), which the
-    CLI tails, following the file by inode. Elbert recreates it on each load rather than
-    truncating it.
-  - The CLI writes `open` (`--open`) and `build-error` (present while the last build failed). The
-    host watcher handles both.
-- **LAN, through `Bun.serve` on port 7357:**
-  - `POST /pair {code}` → session token. Five wrong codes rotate the code. Tokens persist in
-    `.elbert/sessions.json` for 24 h, so restarting `dev` doesn't force re-pairing.
-  - `GET /files` returns manifest plus `{path, sha1, size}`; `GET /file?path=` serves one file,
-    refusing dot-paths and anything outside `dist/`.
-  - `/ws` carries `{t:'changed'|'build'|'open'}` out, and the same messages as `log.jsonl` come
-    back in.
-  - Elbert always connects out, and nothing on the Elbert side listens.
+- **This machine, through `dist/.elbert/`:** Elbert writes `log.jsonl` (log lines, dev issues, reload
+  results), which the CLI tails; the CLI writes `open` (`--open`) and `build-error` (present while
+  the last build failed).
+- **LAN, `Bun.serve` on port 7357:** `POST /pair {code}` → session token (kept in
+  `.elbert/sessions.json`, so restarting `dev` doesn't force re-pairing); `GET /files`, `GET /file`,
+  `/ws`. Elbert always connects out. `--no-lan` serves nothing.
 
-Bridge interfaces (docker, veth, virbr…) are left out of the printed addresses. `--no-lan`
-serves nothing. `dev` builds with `sourcemap: 'external'`, and the host maps stacks with it.
+## Samples
+
+- `examples/radio-browser`: a small complete plugin (section, pages, streams, settings, a track
+  action, storage).
+- `examples/gallery`: every component, a page to a family. The quickest way to see a renderer change.
+- `examples/dusk-theme`: a theme with an animated background.
+
+To see one in the app, load its `dist/` from Settings → Plugins → Developer.
 
 ## Facts worth knowing when documenting or changing the API
 
-- **Development state:** `elbert.dev.isDev`, `elbert.dev.persist(key, save)`,
-  `elbert.dev.restore(key)` and `page.restored` (API v1 additions). On a development reload the
-  host invokes `dev.snapshot`, gets each open page's `page.state` and every persisted value, and
-  hands them to the new engine: the values through the config, the page states through
-  `page.open`'s `restored` argument. All of it must be JSON.
-- **Runtime:** plugins run in QuickJS-ng, one engine per plugin in a background isolate.
-  - No Node, browser or `URL` globals. Timers and `console` are provided by the host.
-  - Limits: 256 MB heap, 512 KB stack, 10 s per call.
+- **Runtime:** QuickJS-ng, one engine per plugin on its own thread. No Node, browser or `URL`
+  globals; timers and `console` come from the host. 256 MB heap, 512 KB stack, 10 s per call.
+- **Pages:** `render(page)` returns a tree of components; there is no React, DOM or webview, and no
+  hooks. State lives in `page.data` and `page.state`. Functions in the tree become handler ids;
+  list handlers receive an **index**. Inputs are controlled.
+- **Colours and text** are named by role, never by value.
 - **Permissions:** `network`, `storage`, `process`, `player`, `library`, `playlists`, `lyrics`,
-  `history`.
-  They are checked by the host, not in JS.
-- **Templates (RFW):** the libraries are `core`, `material` and `elbert`, and each `ui` manifest
-  key is importable by name. These rules fail at runtime, not at `check`:
-  - Only `...for` can be spread into a list. Use a `switch` element with `default: SizedBox()`
-    instead of a spread switch.
-  - `null` is not a switch key.
-  - Core widgets need doubles written as `14.0`.
-  - Nulls in page data are dropped.
-- **Colours and text:** templates name colours and text styles by role, never by value.
-- **Streams:** stream tracks live only in the queue and are never persisted, so their URLs may
-  carry credentials.
-- **Android:** executables must come from a **runtime pack**, a companion APK with the intent
-  action `com.evolvedmesh.elbert.action.RUNTIME_PACK` listed under `android.runtimePackages`.
+  `history`. The host checks them; the JS surface is not a security boundary.
+- **Streams** live only in the queue and are never persisted, so their URLs may carry credentials.
+- **Themes** are data only: no `entry`, no permissions. `theme.json`, and optionally a background
+  `{ "tree": "background.json", "dim": … }` whose tree is components as JSON (`t`, `p`, `c`), with no
+  handlers and no web images. Don't add anything that needs logic or access. Replacing a song row or
+  album card (`templates.songRow`/`albumCard`) is not supported by the rewrite yet, and `check`
+  refuses it.
+- **Layouts** (`docs/layouts.md`): Home, the sidebar and the dock as data. Themes ship them as
+  `layouts` in `theme.json`; a plugin page draws one with `<LayoutBlocks>`, whose `widgets` supply
+  its `widget` blocks. Keep the block catalogue, ranges and error wording the same on both sides.
+- **Android:** executables must come from a **runtime pack**, a companion APK with the intent action
+  `com.evolvedmesh.elbert.action.RUNTIME_PACK` listed under `android.runtimePackages`.

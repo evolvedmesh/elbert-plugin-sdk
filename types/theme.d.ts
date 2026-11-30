@@ -2,7 +2,7 @@
  * The shape of a theme's `theme.json` (see docs/themes.md). A theme is a package
  * of `"type": "theme"` in its manifest: data only, no code, no permissions.
  *
- * Mirrors Elbert's `lib/theme/theme_pack.dart`; `elbert-plugin check` applies the
+ * Mirrors Elbert's `crates/elbert-ui/src/theme/pack.rs`; `elbert-plugin check` applies the
  * same rules. Use it for editor completion:
  *
  * ```ts
@@ -124,12 +124,6 @@ export interface ThemeStrings {
   'song.nowPlaying'?: string;
 }
 
-/** A widget in one of the manifest's `ui` libraries that draws a component. */
-export interface TemplateRef {
-  ui: string;
-  widget: string;
-}
-
 export type ColorOverrides = Partial<Record<ColorRole, ThemeColor>>;
 
 export interface ThemeFile {
@@ -175,22 +169,13 @@ export interface ThemeFile {
   /** Replacement text. */
   strings?: ThemeStrings;
 
-  /**
-   * Templates that draw a component's body, replacing Elbert's own. Elbert keeps
-   * the behaviour (tap, hover, menus, now-playing state); the template is only
-   * what it looks like. See docs/themes.md for the data each receives.
-   */
-  templates?: {
-    songRow?: TemplateRef;
-    albumCard?: TemplateRef;
-  };
-
   /** A backdrop drawn behind every page. */
   background?: {
-    /** A library from the manifest's `ui`. */
-    ui: string;
-    /** A widget that library declares. */
-    widget: string;
+    /**
+     * A JSON component tree inside the theme, `{ "t": "Stack", "p": {…}, "c": [...] }`: the same
+     * components pages use, with no handlers. Images in it are files of the theme.
+     */
+    tree: string;
     /** How far the surface colour is laid back over the background, 0 - 1. */
     dim?: number;
   };

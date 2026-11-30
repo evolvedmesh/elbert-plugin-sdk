@@ -70,7 +70,12 @@ To have Elbert fetch and install the pack for the user, also pin the APK where i
   "android": {
     "runtimePackages": ["com.example.myplugin.runtime"],
     "runtimePacks": [
-      { "package": "com.example.myplugin.runtime", "url": "https://example.com/pack-1.4.0.apk", "sha256": "<64 hex digits>", "versionCode": 14 }
+      {
+        "package": "com.example.myplugin.runtime",
+        "url": "https://example.com/pack-1.4.0.apk",
+        "sha256": "<64 hex digits>",
+        "versionCode": 14
+      }
     ]
   }
 }
@@ -92,11 +97,10 @@ const proc = await elbert.process.start(exe, ['--serve'], { env: { TOOL_HOME: (a
 proc.onOutput((line) => console.log(line));
 ```
 
-`native.installRuntime` downloads the APK, checks its SHA-256 and that it is the named package, and
-hands it to Android's package installer. Android always asks the user to confirm, and on first use
-also to allow Elbert to install apps; the call throws (`not_allowed`) after opening that setting, so
-call it again once the user has flipped it. Updating a pack Elbert installed needs no second tap on
-Android 12 and newer.
+`native.installRuntime` downloads the APK, checks its SHA-256 and hands it to Android's package
+installer. Android always asks the user to confirm, and on first use also to allow Elbert to install
+apps; the call throws (`not_allowed`) after opening that setting, so call it again once the user has
+flipped it. A checksum mismatch throws `bad_hash`.
 
 `native.runtime` returns `null` when the pack is not installed and on every non-Android platform.
 `process` on Android may exec only files inside a pack directory resolved this way, and a plugin's

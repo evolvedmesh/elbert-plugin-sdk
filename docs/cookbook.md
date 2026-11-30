@@ -1,18 +1,19 @@
 # Cookbook
 
-Short, complete answers to "how do I...". Every TypeScript block here is compiled against
-`types/elbert.d.ts` by `bun run check`, so the calls and their shapes are real. Widget argument names
-are in [widgets.md](widgets.md); theme recipes are in [themes.md](themes.md#recipes).
+Short, complete answers to "how do I...". Every code block here is compiled against the SDK by
+`bun run check`, so the calls, the components and their props are real. The components are listed in
+[components.md](components.md); theme recipes are in [themes.md](themes.md#recipes).
 
-Each snippet goes in `src/index.ts`, with the permissions it names in your manifest. Page templates
-assume `import core; import elbert;` at the top.
+Each snippet goes in `src/index.tsx`, with the permissions it names in your manifest.
 
 ## Show a list from a web API
 
-Needs `network`. Return the page's first state at once and fill it in with `page.set`, so the page
-appears immediately with a spinner instead of waiting on the request.
+Needs `network`. Open the page at once and fill it in with `page.set`, so it appears immediately with
+a loader instead of waiting on the request.
 
-```ts
+```tsx
+import { ErrorView, Loader, MediaRowList, ScrollPage } from '@evolvedmesh/elbert-plugin-sdk';
+
 interface Station {
   stationuuid: string;
   name: string;
@@ -20,17 +21,12 @@ interface Station {
   favicon: string;
 }
 
-elbert.ui.page('stations', {
-  open(page) {
-    void load(page);
-    return { status: 'loading', items: [] };
-  },
-  events: {
-    refresh: (page) => load(page),
-  },
-});
+interface Data {
+  stations?: Station[];
+  error?: string;
+}
 
-async function load(page: { set(patch: object): void; closed: boolean }) {
+async function load(set: (patch: Data) => void) {
   try {
     const res = await elbert.http.request<Station[]>({
       url: 'https://de1.api.radio-browser.info/json/stations/topvote/30',
@@ -38,44 +34,64 @@ async function load(page: { set(patch: object): void; closed: boolean }) {
       timeoutMs: 15000,
     });
     if (res.status !== 200 || !res.body) throw new Error(`HTTP ${res.status}`);
-    if (page.closed) return; // the user left while we were waiting
-    page.set({
-      status: 'ready',
-      items: res.body.map((s) => ({ id: s.stationuuid, title: s.name, subtitle: s.country, cover: s.favicon })),
-    });
+    set({ stations: res.body, error: undefined });
   } catch (e) {
-    if (!page.closed) page.set({ status: 'error', message: String(e) });
+    set({ error: String(e) });
   }
 }
-```
 
-```
-widget StationsPage = switch data.status {
-  "ready": MediaRowList(items: data.items, refreshEvent: "refresh", onTap: event "pick" {}),
-  "error": ErrorView(message: data.message),
-  default: Loader(),
-};
+elbert.ui.page<Data>('stations', {
+  open(page) {
+    // Not awaited: the page shows while this runs. Check `closed` before updating.
+    void load((patch) => {
+      if (!page.closed) page.set(patch);
+    });
+  },
+  render(page) {
+    const { stations, error } = page.data;
+    if (error) return <ErrorView message={error} />;
+    if (!stations) return <Loader />;
+    return (
+      <ScrollPage onRefresh={() => load((patch) => page.set(patch))}>
+        <MediaRowList
+          items={stations.map((s) => ({ id: s.stationuuid, title: s.name, subtitle: s.country, coverUrl: s.favicon }))}
+          onOpen={(index) => elbert.ui.toast(stations[index]?.name ?? '')}
+        />
+      </ScrollPage>
+    );
+  },
+});
 ```
 
 ## Play something when a row is tapped
 
 Needs `player`. A stream's `id` must be stable and unique, so prefix it with something of your own.
 
-```ts
+```tsx
+import { ScrollPage, TrackList } from '@evolvedmesh/elbert-plugin-sdk';
+
+const stations = [{ id: 'one', name: 'Example FM', url: 'https://example.com/stream.mp3' }];
+
 elbert.ui.page('radio', {
-  events: {
-    async pick(page, args) {
-      const station = { name: 'Example FM', url: 'https://example.com/stream.mp3' };
-      await elbert.player.play([
-        { id: `example:${args.id}`, url: station.url, title: station.name, artist: 'Live radio' },
-      ]);
-    },
-  },
+  render: () => (
+    <ScrollPage>
+      <TrackList
+        items={stations.map((s) => ({ id: `example:${s.id}`, title: s.name, artist: 'Live radio' }))}
+        onPlay={(index) =>
+          elbert.player.play(
+            stations.map((s) => ({ id: `example:${s.id}`, url: s.url, title: s.name, artist: 'Live radio' })),
+            { startIndex: index },
+          )
+        }
+      />
+    </ScrollPage>
+  ),
 });
 ```
 
 To play a file the user already owns instead, pass `{ libraryId }`; `elbert.library.match(songs)`
-finds the library track for a song you know by ISRC or title.
+finds the library track for a song you know by ISRC or title. Pass that id in the row's `matchIds` so
+the now-playing marker follows the local copy.
 
 ## Remember something
 
@@ -150,45 +166,92 @@ elbert.onActivate(() => {
 Give the detail route a `:param`, then `navigate` to it. The detail controller reads
 `page.params`.
 
-```ts
+```tsx
+import { ListTile, ScrollPage, StickyHeader } from '@evolvedmesh/elbert-plugin-sdk';
+
+elbert.ui.page('list', {
+  render: () => (
+    <ScrollPage>
+      <ListTile title="Item 1" onPress={() => elbert.ui.navigate('/example/items/1')} />
+    </ScrollPage>
+  ),
+});
+
 elbert.ui.page('detail', {
-  open: async (page) => ({ title: `Item ${page.params.id}` }),
+  render: (page) => (
+    <ScrollPage>
+      <StickyHeader title={`Item ${page.params.id}`} />
+    </ScrollPage>
+  ),
 });
 
 elbert.onActivate(async () => {
   await elbert.ui.setRoutes([
-    { path: '/example', page: 'list', widget: 'example:ListPage', transition: 'fade' },
-    { path: '/example/items/:id', page: 'detail', widget: 'example:DetailPage', transition: 'slide' },
+    { path: '/example', page: 'list', transition: 'fade' },
+    { path: '/example/items/:id', page: 'detail', transition: 'slide' },
   ]);
-});
-
-elbert.ui.page('list', {
-  events: {
-    pick: (_page, args) => elbert.ui.navigate(`/example/items/${args.id}`),
-  },
 });
 ```
 
 ## Give the plugin its own settings page
 
-```ts
-elbert.ui.page('settings', {
-  open: async () => ({ country: (await elbert.storage.get<string>('country')) ?? 'DE' }),
-  events: {
-    setCountry: async (_page, args) => {
-      await elbert.storage.set('country', String(args.value));
-    },
+Inputs are controlled: keep their value in the page's state and update it when they change.
+
+```tsx
+import { ScrollPage, SettingsHeader, TextField } from '@evolvedmesh/elbert-plugin-sdk';
+
+elbert.ui.page<Record<string, never>, { country?: string }>('settings', {
+  async open(page) {
+    page.setState({ country: (await elbert.storage.get<string>('country')) ?? 'DE' });
   },
+  render: (page) => (
+    <ScrollPage>
+      <SettingsHeader icon="radio" title="Example" description="Where to look for stations." />
+      <TextField
+        label="Country"
+        value={page.state.country ?? ''}
+        maxLength={2}
+        onChange={async (country) => {
+          page.setState({ country });
+          await elbert.storage.set('country', country);
+        }}
+      />
+    </ScrollPage>
+  ),
 });
 
 elbert.onActivate(async () => {
-  await elbert.ui.setSettings({
-    title: 'Example',
-    subtitle: 'Country and quality',
-    icon: 'settings',
-    page: 'settings',
-    widget: 'example:SettingsPage',
-  });
+  await elbert.ui.setSettings({ title: 'Example', subtitle: 'Country', icon: 'settings', page: 'settings' });
+});
+```
+
+## Show a chart of what was played
+
+Needs `history`. `history.stats` returns Elbert's own summary of a period; the statistics components
+draw it.
+
+```tsx
+import { BarChart, Loader, RankList, ScrollPage, StatHero } from '@evolvedmesh/elbert-plugin-sdk';
+import type { HistoryStats } from '@evolvedmesh/elbert-plugin-sdk';
+
+elbert.ui.page<{ stats?: HistoryStats | null }>('year', {
+  async open() {
+    return { stats: (await elbert.history.stats?.({ period: 'year-2026' })) ?? null };
+  },
+  render(page) {
+    const { stats } = page.data;
+    if (!stats) return <Loader />;
+    return (
+      <ScrollPage>
+        <StatHero caption="TIME LISTENED" value={Math.round(stats.listenedMs / 60000)} unit="minutes" />
+        <BarChart bars={stats.buckets.map((b, i) => ({ id: String(i), label: b.label, value: b.listenedMs }))} />
+        <RankList
+          items={stats.topArtists.map((a) => ({ id: a.name, title: a.name, caption: `${a.plays} plays` }))}
+          collapsed={5}
+        />
+      </ScrollPage>
+    );
+  },
 });
 ```
 

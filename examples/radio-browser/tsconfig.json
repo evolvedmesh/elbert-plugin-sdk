@@ -7,7 +7,9 @@
     "noEmit": true,
     "lib": ["ES2023"],
     "types": [],
-    "skipLibCheck": false
+    "jsx": "react-jsx",
+    "jsxImportSource": "@evolvedmesh/elbert-plugin-sdk",
+    "skipLibCheck": true
   },
   "include": ["src", "../../types/elbert.d.ts"]
 }

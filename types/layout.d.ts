@@ -1,17 +1,15 @@
 /**
- * The layout format (see docs/layouts.md): how Home, the sidebar and the phone
- * dock are arranged, as data. The same format is:
+ * The layout format: how Home, the sidebar and the phone dock are arranged, as
+ * data. The same format is:
  *
  * - what **Settings → Layout** in Elbert edits, exports and imports;
  * - what a **theme** ships as `layouts` in `theme.json`;
- * - what a **plugin page** routed with `layout: true` draws itself from
- *   (`data.blocks`), instead of a template.
+ * - what a plugin page's `<LayoutBlocks blocks={…} />` draws.
  *
- * Mirrors Elbert's `lib/models/page_layout.dart`; `elbert-plugin check` applies
- * the same rules to a theme's `layouts`. Use it for editor completion:
+ * Mirrors `crates/elbert-services/src/layout`. Use it for editor completion:
  *
  * ```ts
- * import type { ElbertLayout } from '@evolvedmesh/elbert-plugin-sdk/layout';
+ * import type { PageRow } from '@evolvedmesh/elbert-plugin-sdk';
  * ```
  */
 
@@ -182,12 +180,12 @@ export type LayoutBlock =
 export interface LayoutCard {
   title: string;
   subtitle?: string;
-  /** An `http(s)` image URL. */
+  /** An `http(s)` image URL, or an asset of the plugin (`assets/…`). */
   image?: string;
   /** Shown when there is no image (a puzzle piece for a name Elbert doesn't know). */
   icon?: LayoutIcon;
   route?: string;
-  /** Sent to the page controller's `events[event]`, with `args`. */
+  /** Handed to `LayoutBlocks`' `onEvent(event, args)`. */
   event?: string;
   args?: Record<string, any>;
 }
@@ -200,10 +198,10 @@ export interface CardsBlock extends BlockBase {
   display?: 'rail' | 'grid';
   tileSize?: number;
 }
-/** Plugin pages only: one of the plugin's own templates, given the page's data. */
+/** Plugin pages only: one of the page's own components, named in `LayoutBlocks`' `widgets`. */
 export interface WidgetBlock extends BlockBase {
   type: 'widget';
-  /** `library:Widget`, a library from the manifest's `ui`. */
+  /** A key of the `widgets` prop. */
   widget: string;
 }
 
@@ -230,7 +228,7 @@ export interface LayoutRow<B = LayoutBlock> {
   height?: number;
 }
 
-/** A row of a plugin page: `data.blocks` is a list of these. */
+/** A row of a plugin page: `LayoutBlocks`' `blocks` is a list of these. */
 export type PageRow = LayoutRow<PageBlock>;
 
 /** A sidebar or dock tab: a route, with optional name, icon and colour. */
@@ -264,7 +262,7 @@ export interface LayoutGroup {
 }
 
 export interface ElbertLayout {
-  /** A JSON Schema for editors (the SDK's `schemas/layout.schema.json`); ignored by Elbert. */
+  /** A JSON Schema for editors; ignored by Elbert. */
   $schema?: string;
   /** The format version, 1. */
   elbertLayout?: 1;

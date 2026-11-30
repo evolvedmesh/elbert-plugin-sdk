@@ -1,0 +1,339 @@
+[
+  {
+    "name": "the smallest plugin",
+    "manifest": {
+      "id": "com.example.hello",
+      "name": "Hello",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js"
+    }
+  },
+  {
+    "name": "everything a plugin may declare",
+    "manifest": {
+      "id": "com.example.full-house",
+      "name": "Full House",
+      "version": "2.1.0-beta.3",
+      "apiVersion": 2,
+      "description": "All of it.",
+      "author": "",
+      "icon": "radio",
+      "entry": "dist/plugin.js",
+      "permissions": [
+        "network",
+        "storage",
+        "process",
+        "player",
+        "library",
+        "playlists",
+        "lyrics",
+        "history"
+      ],
+      "platforms": ["linux", "windows", "macos", "android", "ios"],
+      "android": {
+        "runtimePackages": ["com.example.pack"],
+        "runtimePacks": [
+          {
+            "package": "com.example.pack",
+            "url": "https://example.com/pack.apk",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "versionCode": 3
+          }
+        ]
+      },
+      "migrate": {
+        "settingsKeys": ["a"],
+        "secureKeys": ["b"],
+        "legacySources": ["old"],
+        "playlistLinks": true
+      }
+    }
+  },
+  {
+    "name": "a theme",
+    "manifest": {
+      "type": "theme",
+      "id": "com.example.dusk",
+      "name": "Dusk",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "theme": "theme.json"
+    }
+  },
+  {
+    "name": "an uppercase id",
+    "manifest": {
+      "id": "Com.Example.Bad",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js"
+    },
+    "error": "must be reverse-DNS in lowercase"
+  },
+  {
+    "name": "an id with one segment",
+    "manifest": {
+      "id": "hello",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js"
+    },
+    "error": "must be reverse-DNS in lowercase"
+  },
+  {
+    "name": "a version that is not semver",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0",
+      "apiVersion": 2,
+      "entry": "plugin.js"
+    },
+    "error": "must be semver, like 1.2.0"
+  },
+  {
+    "name": "no name",
+    "manifest": {
+      "id": "com.example.p",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js"
+    },
+    "error": "\"name\" must be a non-empty string."
+  },
+  {
+    "name": "a plugin built for API 1 is told to rebuild",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "entry": "plugin.js"
+    },
+    "error": "Rebuild it with the current SDK"
+  },
+  {
+    "name": "a plugin from the future",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 3,
+      "entry": "plugin.js"
+    },
+    "error": "Update Elbert"
+  },
+  {
+    "name": "an apiVersion that is not a number",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": "2",
+      "entry": "plugin.js"
+    },
+    "error": "\"apiVersion\" must be a positive integer."
+  },
+  {
+    "name": "RFW templates are gone",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "ui": { "main": "ui/main.rfwtxt" }
+    },
+    "error": "pages are TSX"
+  },
+  {
+    "name": "an unknown permission",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "permissions": ["camera"]
+    },
+    "error": "unknown permission \"camera\""
+  },
+  {
+    "name": "permissions that are not a list of strings",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "permissions": "network"
+    },
+    "error": "\"permissions\" must be a list of strings."
+  },
+  {
+    "name": "an unknown platform",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "platforms": ["beos"]
+    },
+    "error": "unknown platform \"beos\""
+  },
+  {
+    "name": "an entry that climbs out of the package",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "../evil.js"
+    },
+    "error": "must stay inside the plugin"
+  },
+  {
+    "name": "an absolute entry",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "/etc/passwd"
+    },
+    "error": "must stay inside the plugin"
+  },
+  {
+    "name": "no entry",
+    "manifest": { "id": "com.example.p", "name": "x", "version": "1.0.0", "apiVersion": 2 },
+    "error": "\"entry\" must be a non-empty string."
+  },
+  {
+    "name": "a runtime pack over http",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "android": {
+        "runtimePacks": [
+          {
+            "package": "a.b",
+            "url": "http://example.com/p.apk",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "versionCode": 1
+          }
+        ]
+      }
+    },
+    "error": "must be https"
+  },
+  {
+    "name": "a runtime pack with a short checksum",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "android": {
+        "runtimePacks": [
+          {
+            "package": "a.b",
+            "url": "https://example.com/p.apk",
+            "sha256": "abc",
+            "versionCode": 1
+          }
+        ]
+      }
+    },
+    "error": "must be 64 hex digits"
+  },
+  {
+    "name": "a runtime pack with no version code",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "android": {
+        "runtimePacks": [
+          {
+            "package": "a.b",
+            "url": "https://example.com/p.apk",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
+        ]
+      }
+    },
+    "error": "\"android.runtimePacks\" must be a list of"
+  },
+  {
+    "name": "a migrate list that is not strings",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "migrate": { "settingsKeys": [1, 2] }
+    },
+    "error": "\"migrate.settingsKeys\" must be a list of strings."
+  },
+  {
+    "name": "a type that is neither plugin nor theme",
+    "manifest": {
+      "type": "widget",
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js"
+    },
+    "error": "\"type\" must be \"plugin\" or \"theme\""
+  },
+  {
+    "name": "a theme with an entry",
+    "manifest": {
+      "type": "theme",
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "theme": "theme.json",
+      "entry": "plugin.js"
+    },
+    "error": "a theme cannot have \"entry\""
+  },
+  {
+    "name": "a theme that asks for permissions",
+    "manifest": {
+      "type": "theme",
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "theme": "theme.json",
+      "permissions": ["network"]
+    },
+    "error": "a theme cannot ask for permissions"
+  },
+  {
+    "name": "a theme key on a plugin",
+    "manifest": {
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "entry": "plugin.js",
+      "theme": "theme.json"
+    },
+    "error": "only for packages of type \"theme\""
+  }
+]

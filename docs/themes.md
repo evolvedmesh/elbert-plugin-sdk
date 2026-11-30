@@ -1,12 +1,12 @@
 # Writing a theme
 
 A theme changes how Elbert looks: colours, fonts, every corner, how individual components are styled,
-the words on screen, how song rows and album cards are drawn, and an optional animated background.
+the words on screen, and an optional animated background.
 It can also change how Elbert is **arranged**: what Home shows and in what order, and what the sidebar
 and phone dock hold (see [Layouts](#layouts-arranging-the-pages)).
 It is a package like any plugin, with one difference that matters: **it contains no code.** A theme is
-`elbert-plugin.json` plus a `theme.json` of values and, for a background, a few `.rfwtxt`
-templates. Elbert never starts an engine for it, and it cannot ask for permissions - so it can
+`elbert-plugin.json` plus a `theme.json` of values and, for a background, a JSON tree of
+components. Elbert never starts an engine for it, and it cannot ask for permissions - so it can
 change the look and nothing else. Installing one shows exactly that in the review.
 
 ## Quick start
@@ -29,8 +29,7 @@ mistakes as you type. `bun run check` applies the same rules Elbert applies at i
 my-theme/
   elbert-plugin.json     "type": "theme"
   theme.json             the look
-  ui/background.rfwtxt   optional: the animated backdrop
-  ui/rows.rfwtxt         optional: templates that draw a song row or album card
+  background.json        optional: the animated backdrop
   assets/                optional: images and fonts it uses
 ```
 
@@ -47,9 +46,9 @@ A theme can work on Elbert in two ways, and can use either or both:
 
 | | **Styling**: how things look | **Arranging**: what goes where |
 | --- | --- | --- |
-| In `theme.json` | `seed`, `colors`, `typography`, `shapes`, `components`, `strings`, `templates`, `background` | `layouts` |
-| Changes | The palette, type, corners, each component's surface, the text, how rows and tiles are drawn, the backdrop | Which blocks Home shows, in what rows, at what size and colour; the sidebar's groups and tabs; the dock |
-| How you make it | Written in `theme.json` (the schema completes every key), with `.rfwtxt` templates for slots and the background | **Designed in Elbert** with Settings → Layout and exported, **or** written by hand against `schemas/layout.schema.json` |
+| In `theme.json` | `seed`, `colors`, `typography`, `shapes`, `components`, `strings`, `background` | `layouts` |
+| Changes | The palette, type, corners, each component's surface, the text, the backdrop | Which blocks Home shows, in what rows, at what size and colour; the sidebar's groups and tabs; the dock |
+| How you make it | Written in `theme.json` (the schema completes every key), with a JSON tree for the background | **Designed in Elbert** with Settings → Layout and exported, **or** written by hand against `schemas/layout.schema.json` |
 
 Before layouts, a theme could only restyle Elbert's pages as they were. It couldn't move, add or
 remove anything. Now the arrangement is data too: you can lay Home out by dragging in Elbert itself,
@@ -66,10 +65,9 @@ layout still applies, and so does all your styling.
   "id": "com.example.dusk-theme",
   "name": "Dusk",
   "version": "1.0.0",
-  "apiVersion": 1,
+  "apiVersion": 2,
   "type": "theme",
-  "theme": "theme.json",
-  "ui": { "background": "ui/background.rfwtxt" }
+  "theme": "theme.json"
 }
 ```
 
@@ -97,8 +95,7 @@ Everything is optional; a theme sets what it wants to change and leaves the rest
     "songRow": { "hoverColor": "primaryContainer", "coverSize": 52 }
   },
   "strings": { "home.recentlyPlayed": "On repeat" },
-  "templates": { "songRow": { "ui": "rows", "widget": "DuskSongRow" } },
-  "background": { "ui": "background", "widget": "Aurora", "dim": 0.15 },
+  "background": { "tree": "background.json", "dim": 0.15 },
   "layouts": {
     "dock": { "items": [{ "route": "/" }, { "route": "/search" }, { "route": "/stats" }, { "route": "/settings" }] }
   }
@@ -112,7 +109,7 @@ Everything is optional; a theme sets what it wants to change and leaves the rest
   your theme is in use.** Leave it out to let the user's accent through and only override roles.
 - `colors.light`, `colors.dark` and `colors.amoled` override individual roles on top of the
   generated palette. Roles are `primary`, `onPrimary`, `primaryContainer`, `surface`, `onSurface`,
-  `surfaceContainer`..., the same names templates use; an unknown role is refused.
+  `surfaceContainer`..., the same names components use; an unknown role is refused.
   Colours are `#RGB`, `#RRGGBB` or `#AARRGGBB`.
 - `amoled` is applied last, on top of `dark`, after Elbert has turned the surfaces true black. A
   theme that says nothing about AMOLED still gets black; one that sets `amoled.surface` gets that.
@@ -184,67 +181,16 @@ A field a component doesn't use is refused rather than ignored, so `"card": { "h
 The list is closed on purpose: an unknown key is refused, so a typo can't silently do nothing. Plugin
 navigation labels are the plugin's and are not reworded.
 
-### Templates: drawing a component yourself
-
-`templates` replaces what a component **looks like** with a template of yours. Elbert keeps what it
-**does**: tapping plays, the pointer highlights, right-click and the ⋯ button open the song's menu,
-the now-playing state follows the player. Your template is the body; Elbert adds the menu button and
-any badges after it.
-
-| Slot       | Replaces                                  | Events a template may raise          |
-| ---------- | ----------------------------------------- | ------------------------------------ |
-| `songRow`  | The body of a track row                   | `artist` opens the artist's page     |
-| `albumCard`| The body of an album tile (cover and text) | none                                 |
-
-```json
-"templates": { "songRow": { "ui": "rows", "widget": "DuskSongRow" } }
-```
-
-What a template reads as `data.*`:
-
-| Slot        | Data                                                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `songRow`   | `title`, `artist`, `album`, `duration` (text); `current` (this is the track playing), `playing` (and audio is running), `hover`, `narrow` (a phone-width row), `hasCover`, `remote`, `downloaded` (true/false) |
-| `albumCard` | `title`, `subtitle` (text); `hasCover`                                                                                                 |
-
-Widgets that only a template can use:
-
-- `TrackCover(size: 46.0, radius: 23.0)` is the component's artwork. Leave out `size` to fill the
-  space (an album tile). It shows whatever Elbert has for the track; a template never names a file or
-  URL.
-- `NowPlaying(size: 18.0, color: "primary")` is the animated bars; they rest flat when paused.
-
-Besides those, a template can use `core`, `ThemedText`, `ThemedIcon`, `Panel` and the
-[decoration widgets](widgets.md#decoration). Name your own widgets distinctly: one called `Row` or
-`Text` would shadow the library's, and `check` refuses it.
-
-```
-widget DuskSongRow = Padding(
-  padding: [14.0, 8.0, 6.0, 8.0],
-  child: Row(crossAxisAlignment: "center", children: [
-    switch data.hover {
-      true: TrackCover(size: 50.0, radius: 25.0),
-      default: TrackCover(size: 46.0, radius: 23.0),
-    },
-    SizedBox(width: 14.0),
-    Expanded(child: ThemedText(text: data.title, style: "titleMedium", maxLines: 1)),
-    switch data.current {
-      true: NowPlaying(size: 18.0),
-      default: ThemedText(text: data.duration, style: "labelMedium", color: "onSurfaceVariant"),
-    },
-  ]),
-);
-```
-
-When a template draws a row, `components.songRow` no longer applies - the template owns the whole
-look. `components.albumCard` still gives the tile its card (corner, colour, border) around your body.
-
 ### Background
 
-`background` names a widget in one of your `ui` libraries. Elbert draws it behind every page, and
-pages become transparent so it shows through (cards, the player bar and dialogs stay solid, so text
-on them is as readable as ever). `dim` lays the surface colour back over it, 0 to 1, if your
+`background` names a JSON file in your theme holding a component tree. Elbert draws it behind every
+page, and pages become transparent so it shows through (cards, the player bar and dialogs stay solid,
+so text on them is as readable as ever). `dim` lays the surface colour back over it, 0 to 1, if your
 background is busy.
+
+```json
+"background": { "tree": "background.json", "dim": 0.15 }
+```
 
 The user can switch it off in Settings → Appearance → *Custom animated background*, which shows the
 plain surface instead.
@@ -291,47 +237,50 @@ Things to know:
 
 ## Writing a background
 
-A background is a template, the same language as a plugin page (see [templates](templates.md)),
-with the `core` library and the [decoration widgets](widgets.md#decoration) of `elbert`:
+A background is the tree a plugin page would draw ([components](components.md)), written as JSON.
+A node is `{ "t": name, "p": props, "c": children }`; text is `{ "t": "#text", "p": { "v": "…" } }`.
 
-```
-import core;
-import elbert;
-
-widget Aurora = Stack(
-  fit: "expand",
-  children: [
-    GradientFill(kind: "linear", colors: ["surface", "primaryContainer", "surface"], spin: 240.0, opacity: 0.55),
-    Orb(color: "primary", opacity: 0.35, size: 0.9, x: -0.7, y: -0.6, driftX: 0.25, seconds: 38.0),
-    Particles(count: 36, color: "onSurface", opacity: 0.35),
-    Waves(colors: ["primaryContainer", "secondaryContainer"], baseline: 0.82),
-  ],
-);
+```json
+{
+  "t": "Stack",
+  "p": { "fit": "expand" },
+  "c": [
+    { "t": "GradientFill", "p": { "colors": ["surface", "primaryContainer", "surface"], "spin": 240, "opacity": 0.55 } },
+    { "t": "Orb", "p": { "color": "primary", "opacity": 0.35, "size": 0.9, "x": -0.7, "y": -0.6, "driftX": 0.25, "seconds": 38 } },
+    { "t": "Particles", "p": { "count": 36, "color": "onSurface", "opacity": 0.35 } },
+    { "t": "Waves", "p": { "colors": ["primaryContainer", "secondaryContainer"], "baseline": 0.82 } }
+  ]
+}
 ```
 
-Colours are roles, never values, so your background follows light, dark and AMOLED. Everything
-animates itself from its arguments; a template has no clock and no logic. Motion stops when the
-app is hidden and when the system asks for reduced motion.
+The [decoration components](components.md#decoration) are what backgrounds are made of. Colours are
+roles, never values, so yours follows light, dark and AMOLED. Everything animates itself from its
+props; a background has no clock and no logic, and motion stops when the system asks for reduced
+motion.
 
-What a background or template can use is deliberately small:
+- **No code.** A tree has no handlers, so nothing in it can be pressed or react.
+- **Your own files only.** `{ "t": "Image", "p": { "src": "assets/pattern.png" } }` reads a file from
+  your package. A URL or a path outside it draws nothing: a theme has no network access.
 
-- Flutter's `core` layout widgets, the `elbert` decoration widgets (`GradientFill`, `Orb`,
-  `Particles`, `Waves`, `Spin`, `Drift`, `Pulse`), plain text and icons (`ThemedText`, `ThemedIcon`,
-  `Panel`) and, in templates, `TrackCover` and `NowPlaying`. Not `material`, and none of the page
-  widgets.
-- `Image(path: "assets/pattern.png", fit: "cover", opacity: 0.3)` reads a file **from your own
-  package only**. It cannot load a URL; a theme has no network access.
-- A background takes no touches. A template can only raise the events listed for its slot.
-
-Keep it cheap: it repaints for as long as the app is open. A few large soft shapes beat hundreds of
+Keep it cheap: it redraws for as long as the app is open. A few large soft shapes beat hundreds of
 small ones.
 
 ## Checking and packing
 
 `elbert-plugin check` applies Elbert's install-time rules to the manifest and `theme.json`:
-unknown roles, bad colours, out-of-range numbers, a `background` that names a library or widget
-that isn't there, a missing font file. `dev` keeps the build loop running and Elbert reloads your
-theme when a file changes - a template error leaves the last good version on screen.
+unknown roles, bad colours, out-of-range numbers, a background that names a component that doesn't
+exist, a missing font file. `dev` keeps the build loop running and Elbert reloads your theme when a
+file changes; a mistake leaves the last good version on screen.
+
+## Coming from the Flutter app
+
+Colours, typography, shapes, components, strings and layouts are unchanged, and a theme that uses
+only those still installs, on `apiVersion` 1 or 2. Two things changed:
+
+- **Backgrounds** are a JSON component tree (`background.tree`), where they were a `.rfwtxt` widget
+  named by `background.ui` and `background.widget`. Remove the manifest's `ui` map.
+- **Slot templates** (`templates.songRow`, `templates.albumCard`) have no equivalent yet: a theme that
+  declares one is refused. Style those rows and tiles with `components` instead.
 
 ## Recipes
 
@@ -393,7 +342,7 @@ top of it).
     "card": { "color": "#66FFFFFF", "borderColor": "#33FFFFFF", "borderWidth": 1 },
     "sidebar": { "color": "#4D000000", "radius": 28 }
   },
-  "background": { "ui": "background", "widget": "Backdrop", "dim": 0.2 }
+  "background": { "tree": "background.json", "dim": 0.2 }
 }
 ```
 
@@ -421,9 +370,6 @@ top of it).
   "shapes": { "radii": { "medium": 18 } }
 }
 ```
-
-**Your own song row.** See [Templates](#templates-drawing-a-component-yourself) above and
-`examples/dusk-theme/ui/rows.rfwtxt`.
 
 **Rearrange as well as restyle.** Styling and layout together: a quieter Home that leads with
 shortcuts, and a three-tab dock.

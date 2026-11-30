@@ -1,20 +1,31 @@
 // `elbert-plugin dev` — the live-reload loop.
 //
 // Builds the plugin into dist/, then on every change rebuilds and writes only
-// the files whose bytes changed (atomically, by rename), so Elbert can tell a
-// template edit — re-parsed in place, page data kept — from a code edit, which
-// restarts the engine and reopens the pages that were open.
+// the files whose bytes changed (atomically, by rename). A change to code, the
+// manifest or assets restarts the plugin's engine in Elbert, which reopens the
+// pages that were open with the state they had (a source map alone does
+// nothing).
 //
 // Two ways for Elbert to load what this builds, at the same time:
 //
-// - This machine: Settings → Plugins → Load development folder → dist/.
+// - This machine: Settings → Plugins → Developer → Load development folder → dist/.
 //   Elbert watches the folder, and talks back through dist/.elbert/ —
-//   `log.jsonl` (its log, errors and reload results, tailed here) and
-//   `open` (a route for it to navigate to, written here by --open).
+//   `log.jsonl` (its log, errors and reload results, tailed here),
+//   `open` (a route for it to navigate to, written here by --open) and
+//   `build-error` (present while the last build failed).
 // - Another device (a phone, a second computer): an HTTP + WebSocket server
 //   on the LAN. Elbert connects to it from Settings → Plugins → Developer,
 //   with the pairing code printed below; the code buys a session token, and
-//   nothing is served without one.
+//   nothing is served without one. The protocol is the one Elbert's
+//   `crates/elbert-plugins/src/dev/connection.rs` speaks:
+//
+//     POST /pair {code, device}    → {token, id, name}        (403: wrong code)
+//     GET  /files                  → {manifest, files: [{path, sha1, size}]}
+//     GET  /file?path=…            → the bytes
+//     GET  /ws                     → WebSocket; the server sends
+//                                    {t:'changed', files}, {t:'build', ok, message?}, {t:'open', route}
+//
+//   everything but /pair needs `Authorization: Bearer <token>` (401 otherwise).
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import fs from 'node:fs';
@@ -30,7 +41,7 @@ export interface DevOptions {
   root: string;
   outDir: string;
   entry: string;
-  /** Validates the manifest and templates; throws with the problems. */
+  /** Validates the manifest; throws with the problems. */
   check: () => Manifest;
   readManifest: () => Manifest;
   port: number;
@@ -40,7 +51,7 @@ export interface DevOptions {
   open: string | true | undefined;
 }
 
-const DOT = '.elbert';
+export const DOT = '.elbert';
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code: string) => (s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
 const red = paint('31');
@@ -112,9 +123,7 @@ export async function dev(o: DevOptions) {
       } else if (real.length === 0) {
         console.log(`${time()} ${dim(`no output change (${reason})`)}`);
       } else {
-        const templates = new Set(Object.values(m.ui ?? {}) as string[]);
-        const kind = real.every((f) => templates.has(f)) ? 'templates' : 'code';
-        console.log(`${time()} ${green('✓')} ${kind === 'templates' ? 'templates' : 'rebuilt'} ${dim(`in ${ms} ms`)} ${dim(`(${real.join(', ')})`)}`);
+        console.log(`${time()} ${green('✓')} rebuilt ${dim(`in ${ms} ms`)} ${dim(`(${real.join(', ')})`)}`);
         server?.changed(changed);
       }
     } finally {
@@ -165,7 +174,7 @@ function printBanner(m: Manifest, o: DevOptions, server: DevServer | null) {
   const dist = o.outDir;
   console.log('');
   console.log(`${bold(`${m.name} ${m.version}`)} ${dim('— watching for changes')}`);
-  console.log(`  ${bold('This machine')}    Settings → Plugins → Load development folder → ${cyan(dist)}`);
+  console.log(`  ${bold('This machine')}    Settings → Plugins → Developer → Load development folder → ${cyan(dist)}`);
   if (server) {
     const addrs = server.addresses();
     console.log(`  ${bold('Other devices')}   Settings → Plugins → Developer → Connect to a dev server`);
@@ -176,14 +185,20 @@ function printBanner(m: Manifest, o: DevOptions, server: DevServer | null) {
     }
     console.log(`                  code    ${bold(server.prettyCode())}`);
   }
-  console.log(dim('  Template edits reload in place; code edits restart the plugin and reopen its pages.'));
+  console.log(
+    dim(
+      m.type === 'theme'
+        ? '  An edit redraws Elbert with the new theme.'
+        : '  An edit restarts the plugin and reopens its pages with the state they had (see elbert.dev.persist).',
+    ),
+  );
   console.log('');
 }
 
 // ---- Output folder ------------------------------------------------------------------
 
 /** dist/, written file by file, each only when its bytes changed. */
-class Outputs {
+export class Outputs {
   private hashes = new Map<string, string>();
 
   constructor(readonly dir: string) {}
@@ -244,17 +259,13 @@ class Outputs {
   }
 }
 
-/** Manifest, templates and assets → dist/; returns what changed. */
+/** Manifest and assets → dist/; returns what changed. */
 function staticFiles(root: string, m: Manifest, outputs: Outputs): string[] {
   const changed: string[] = [];
   const put = (rel: string, bytes: Uint8Array) => {
     if (outputs.write(rel, bytes)) changed.push(rel);
   };
   put('elbert-plugin.json', new TextEncoder().encode(`${JSON.stringify(m, null, 2)}\n`));
-  for (const p of [...(Object.values(m.ui ?? {}) as string[]), ...themeFiles(root, m)]) {
-    const abs = path.join(root, p);
-    if (fs.existsSync(abs)) put(p, fs.readFileSync(abs));
-  }
   const assets = path.join(root, 'assets');
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -264,6 +275,11 @@ function staticFiles(root: string, m: Manifest, outputs: Outputs): string[] {
     }
   };
   if (fs.existsSync(assets)) walk(assets);
+  // A theme file that is missing is for `check` to report, not a reason to stop watching.
+  for (const file of themeFiles(root, m)) {
+    const abs = path.join(root, file);
+    if (fs.existsSync(abs)) put(file, fs.readFileSync(abs));
+  }
   return changed;
 }
 
@@ -272,7 +288,7 @@ function staticFiles(root: string, m: Manifest, outputs: Outputs): string[] {
 type DevMessage = Record<string, unknown> & { t: string };
 
 /** Prints one message from Elbert (log line, error, reload result). */
-function report(m: DevMessage, from: string) {
+export function report(m: DevMessage, from: string) {
   const who = dim(`[${from}]`);
   switch (m.t) {
     case 'log': {
@@ -290,8 +306,7 @@ function report(m: DevMessage, from: string) {
     }
     case 'reloaded': {
       const ok = m.ok !== false;
-      const what =
-        m.kind === 'templates' ? `templates reloaded in place (${(m.libraries as string[] | undefined)?.join(', ')})` : 'plugin restarted, pages reopened';
+      const what = 'plugin restarted, pages reopened';
       const carried = typeof m.carried === 'number' && m.carried > 0 ? dim(` · ${m.carried} state value(s) carried`) : '';
       console.log(`${time()} ${who} ${ok ? green('↻') : red('✗')} ${ok ? what : `${what} — with errors`} ${dim(`${m.ms} ms`)}${carried}`);
       break;
@@ -306,7 +321,7 @@ function report(m: DevMessage, from: string) {
   }
 }
 
-const labelFor = (kind: string) => ({ template: 'Template error', render: 'Render error', build: 'Build failed' })[kind] ?? 'JavaScript error';
+const labelFor = (kind: string) => ({ render: 'Render error', build: 'Build failed' })[kind] ?? 'JavaScript error';
 
 const indent = (s: string) =>
   s
@@ -315,10 +330,11 @@ const indent = (s: string) =>
     .join('\n');
 
 /** Follows dist/.elbert/log.jsonl, which a local Elbert appends to. */
-class LogTail {
+export class LogTail {
   private offset = 0;
   private partial = '';
   private ino = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     readonly file: string,
@@ -334,10 +350,14 @@ class LogTail {
     }
     // fs.watch on a file that is replaced or truncated is unreliable across
     // platforms; a short poll is simple and cheap.
-    setInterval(() => this.poll(), 150);
+    this.timer = setInterval(() => this.poll(), 150);
   }
 
-  private poll() {
+  stop() {
+    clearInterval(this.timer);
+  }
+
+  poll() {
     let size: number;
     try {
       const st = fs.statSync(this.file);
@@ -388,7 +408,7 @@ interface Session {
  * token (`POST /pair`); every other request needs that token. Five wrong codes
  * replace the code, so it can't be guessed by trying.
  */
-class DevServer {
+export class DevServer {
   readonly port: number;
   private code = newCode();
   private failures = 0;
@@ -397,6 +417,7 @@ class DevServer {
   private readonly sessionsFile: string;
   private sockets = new Set<ServerWebSocket<Session>>();
   private pendingOpen: string | undefined;
+  private server: import('bun').Server<Session> | undefined;
 
   constructor(
     readonly o: DevOptions,
@@ -422,6 +443,7 @@ class DevServer {
     }
   }
 
+  /** The pairing code as printed: `123 456`. */
   prettyCode() {
     return `${this.code.slice(0, 3)} ${this.code.slice(3)}`;
   }
@@ -440,7 +462,7 @@ class DevServer {
 
   start() {
     try {
-      Bun.serve<Session>({
+      this.server = Bun.serve<Session>({
         hostname: this.o.host as string,
         port: this.port,
         fetch: (req, server) => this.handle(req, server),
@@ -470,6 +492,15 @@ class DevServer {
       console.error(red(`Could not serve on port ${this.port}: ${e instanceof Error ? e.message : e}. Pass --port, or --no-lan.`));
       process.exit(1);
     }
+  }
+
+  /** The port actually bound (when asked for 0). */
+  get boundPort(): number {
+    return this.server?.port ?? this.port;
+  }
+
+  stop() {
+    this.server?.stop(true);
   }
 
   private async handle(req: Request, server: import('bun').Server<Session>): Promise<Response | undefined> {

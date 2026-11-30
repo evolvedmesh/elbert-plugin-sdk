@@ -4,8 +4,8 @@ declare global {
   /** Timers, provided by the plugin runtime (QuickJS has none of its own). */
   function setTimeout(fn: (...args: any[]) => void, ms?: number, ...args: any[]): number;
   function setInterval(fn: (...args: any[]) => void, ms?: number, ...args: any[]): number;
-  function clearTimeout(id: number): void;
-  function clearInterval(id: number): void;
+  function clearTimeout(id: number | undefined): void;
+  function clearInterval(id: number | undefined): void;
   function queueMicrotask(fn: () => void): void;
 
   /** Lines go to the plugin's log (Settings → Plugins → Log). */
@@ -16,16 +16,6 @@ declare global {
     error(...args: unknown[]): void;
     debug(...args: unknown[]): void;
   };
-}
-
-export type { CardsBlock, LayoutCard, PageBlock, PageRow, WidgetBlock } from './layout';
-
-import type { PageRow } from './layout';
-
-/** The data of a page routed with `layout: true`: its rows of blocks, plus anything its `widget` blocks read. */
-export interface LayoutPageData {
-  blocks: PageRow[];
-  [key: string]: any;
 }
 
 /** Anything that survives a trip through JSON. */
@@ -45,7 +35,7 @@ export type Permission = 'network' | 'storage' | 'process' | 'player' | 'library
 
 export interface Elbert {
   /** The plugin API version this Elbert implements. */
-  readonly apiVersion: 1;
+  readonly apiVersion: 2;
   readonly plugin: {
     readonly id: string;
     readonly name: string;
@@ -541,6 +531,13 @@ export interface Lyrics {
 }
 
 // ---- UI ----------------------------------------------------------------------------
+//
+// Pages are TSX (API 2). A page controller's `render` returns a tree of
+// Elbert's own components, imported from `@evolvedmesh/elbert-plugin-sdk`; Elbert draws it
+// with the same components as its built-in pages, so it follows the theme,
+// AMOLED, the wallpaper palette and the phone dock without trying. Handlers
+// (`onPress={() => …}`) run in the plugin. `page.set` / `page.setState`
+// redraw; changes made in one turn are drawn once.
 
 /** Lucide icon name, e.g. `music-4`, `radio`, `folder-down` (lucide.dev/icons). */
 export type IconName = string;
@@ -557,44 +554,42 @@ export interface RouteSpec {
   path: string;
   /** `fade` for a section's tabs, `slide` for detail pages. */
   transition?: 'fade' | 'slide';
-  /** The page controller (`ui.page(name)`) … */
+  /** The page controller (`ui.page(name)`) that renders it … */
   page?: string;
-  /** … and the template that renders it, `library:Widget`. */
-  widget?: string;
-  /**
-   * … or, instead of `widget`, draw the page from blocks: the page's
-   * `data.blocks` (a {@link PageRow} list), in the layout format Home uses (docs/layouts.md).
-   * Elbert's own rails, pinned items, notes and shortcuts, plus `cards` and
-   * your templates as `widget` blocks. `page.set({ blocks })` redraws it.
-   */
-  layout?: boolean;
-  /** Or one of Elbert's own pages: `settings` (the Settings index) / `settingsSection` (path ends in `:section`). */
+  /** … or one of Elbert's own pages: `settings` (the Settings index) / `settingsSection` (path ends in `:section`). */
   host?: 'settings' | 'settingsSection';
 }
 
-/** One open page. `data` is what the template sees as `data.*`. */
+/** The width class a page is drawn at; `page.layout` follows the window. */
+export type PageLayout = 'compact' | 'medium' | 'expanded';
+
+/** One open page. */
 export interface Page<D extends object = Record<string, any>, S extends object = Record<string, any>> {
   readonly id: string;
   readonly name: string;
   readonly route: string | null;
   readonly params: Record<string, string>;
   readonly query: Record<string, string>;
+  /** `compact` (< 600 dp), `medium` (< 840) or `expanded`; the page redraws when it changes. */
+  readonly layout: PageLayout;
+  /** What the page shows: whatever `open` returned, plus every `set`. */
   readonly data: D;
   /**
-   * Your own per-page state; never sent anywhere. In development, when a code
-   * change restarts the plugin, each open page's `state` is carried to the
-   * page that reopens in its place (see `restored`) — keep it JSON.
+   * Your own per-page state. In development, when a code change restarts the
+   * plugin, each open page's `state` is carried to the page that reopens in
+   * its place (see `restored`) — keep it JSON.
    */
   state: S;
-  /**
-   * True when this page reopened after a development reload with its earlier
-   * `state`. `open` can show what it had instead of fetching again.
-   */
+  /** True when this page reopened after a development reload with its earlier `state`. */
   readonly restored: boolean;
   /** True once the user left the page. */
   readonly closed: boolean;
-  /** Merges into `data` (top-level keys) and redraws. Nulls are dropped. */
+  /** Merges into `data` (top-level keys) and redraws. */
   set(patch: Partial<D>): void;
+  /** Merges into `state` and redraws. */
+  setState(patch: Partial<S>): void;
+  /** Redraws after changing `data` or `state` in place. */
+  refresh(): void;
   /** For a page shown with `ui.sheet`: closes it, resolving the sheet with `value`. */
   dismiss(value?: Json): Promise<void>;
 }
@@ -602,30 +597,31 @@ export interface Page<D extends object = Record<string, any>, S extends object =
 /**
  * Development helpers. A plugin loaded from a development folder or a dev
  * server restarts on every code change; these carry values across that
- * restart. Elsewhere they do nothing harmful: `isDev` is false, `persist`
- * savers are never called and `restore` returns `undefined`.
+ * restart. Elsewhere they do nothing harmful.
  */
 export interface Dev {
-  /** Loaded from a development folder or a dev server. */
   readonly isDev: boolean;
-  /**
-   * Registers `save`, called just before a development reload; what it
-   * returns (JSON) is handed to the next engine as `restore(key)`.
-   */
+  /** Registers `save`, called just before a development reload; what it returns (JSON) is handed to the next engine as `restore(key)`. */
   persist(key: string, save: () => Json | undefined | Promise<Json | undefined>): void;
   /** What `persist(key, …)` saved before the reload, once; `undefined` otherwise. */
   restore<T extends Json = Json>(key: string): T | undefined;
 }
 
+/** What Elbert draws: a component tree from `@evolvedmesh/elbert-plugin-sdk`'s JSX. */
+export type Child = UiElement | string | number | boolean | null | undefined | Child[];
+
+/** One component in a tree. Build them with JSX, never by hand. */
+export interface UiElement {
+  readonly t: string;
+  readonly p: Record<string, unknown>;
+  readonly k?: string | number;
+}
+
 export interface PageController<D extends object = any, S extends object = any> {
   /** Return the initial data (or call `page.set` later). Keep it fast; load the rest async. */
   open?(page: Page<D, S>): D | void | Promise<D | void>;
-  /**
-   * Template events by name. `args` holds the event's own arguments plus,
-   * for list widgets, `index`/`id`. Return values reach widgets that await
-   * an answer (pull-to-refresh waits for its handler to finish).
-   */
-  events?: Record<string, (page: Page<D, S>, args: Record<string, any>) => unknown>;
+  /** Draws the page from `page.data` and `page.state`. Called again after every `set`/`setState`. */
+  render(page: Page<D, S>): Child;
   close?(page: Page<D, S>): void | Promise<void>;
 }
 
@@ -650,15 +646,12 @@ export interface PlaylistAction {
 }
 
 export interface Ui {
-  /**
-   * Sidebar/rail destinations ("Other Services"), plus — optionally — the
-   * phone dock's destinations while inside `compact.prefix`.
-   */
+  /** Sidebar/rail destinations ("Other Services"), plus — optionally — the phone dock's destinations while inside `compact.prefix`. */
   setNavigation(spec: { destinations: NavItem[]; compact?: { prefix: string; destinations: NavItem[] } }): Promise<void>;
   setRoutes(routes: RouteSpec[]): Promise<void>;
   page<D extends object = any, S extends object = any>(name: string, controller: PageController<D, S>): void;
   /** A page in Settings, listed under Services. Pass null to remove it. */
-  setSettings(spec: { title: string; subtitle?: string; icon?: IconName; page: string; widget: string } | null): Promise<void>;
+  setSettings(spec: { title: string; subtitle?: string; icon?: IconName; page: string } | null): Promise<void>;
   setTrackActions(actions: TrackAction[]): Promise<void>;
   setPlaylistActions(actions: PlaylistAction[]): Promise<void>;
   /** A count on a route (badges show on navigation and `SubNav` tabs you pass it to). */
@@ -670,7 +663,7 @@ export interface Ui {
   /** A one-line text prompt; null when cancelled. */
   prompt(opts: { title: string; hint?: string; initial?: string; confirmLabel?: string }): Promise<string | null>;
   /** One of your pages in a bottom sheet; resolves with what it `dismiss`es (null if swiped away). */
-  sheet<T = Json>(opts: { page: string; widget: string; params?: Record<string, string | number | boolean> }): Promise<T | null>;
+  sheet<T = Json>(opts: { page: string; params?: Record<string, string | number | boolean> }): Promise<T | null>;
   openUrl(url: string): Promise<boolean>;
   /** The system file picker; the chosen paths (empty when cancelled). Picked files are readable without `storage`. */
   pickFiles(opts?: { extensions?: string[]; multiple?: boolean; title?: string }): Promise<string[]>;
@@ -678,11 +671,6 @@ export interface Ui {
   reveal(path: string): Promise<boolean>;
   showLyrics(track: StreamTrack): Promise<void>;
   showTrackInfo(opts: { title?: string; icon?: IconName; rows: [label: string, value: string][] }): Promise<void>;
-  /**
-   * Elbert's About sheet for an album, artist or playlist: facts as label/value rows (empty values
-   * are left out), then the words, then a link to where they came from (http(s) only). What a
-   * `StickyHeader`'s "About" menu entry and `onSummary` open on Elbert's own pages. Newer than API
-   * version 1's first release: check `typeof elbert.ui.details === 'function'`.
-   */
-  details?(opts: { title: string; facts?: { label: string; value: string }[]; text?: string; sourceUrl?: string }): Promise<void>;
+  /** Elbert's About sheet for an album, artist or playlist: facts, then words, then a link to their source. */
+  details(opts: { title: string; facts?: { label: string; value: string }[]; text?: string; sourceUrl?: string }): Promise<void>;
 }

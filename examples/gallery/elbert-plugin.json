@@ -1,0 +1,10 @@
+{
+  "id": "com.example.gallery",
+  "name": "Gallery",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "description": "Every component a plugin page can use, a page to a family.",
+  "author": "Elbert plugin SDK sample",
+  "icon": "layout-grid",
+  "entry": "plugin.js"
+}
