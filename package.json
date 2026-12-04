@@ -1,6 +1,6 @@
 {
   "name": "@evolvedmesh/elbert-plugin-sdk",
-  "version": "2.0.0-dev.0",
+  "version": "2.0.0",
   "description": "Types, components, build tooling and documentation for Elbert plugins (API 2: TSX pages).",
   "license": "MIT",
   "type": "module",
