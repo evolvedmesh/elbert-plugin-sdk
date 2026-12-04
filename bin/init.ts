@@ -1,8 +1,8 @@
-// `elbert-plugin init` - scaffolds a working plugin or theme project.
+// `elbert-plugin init` — scaffolds a working API 2 plugin or theme project.
 //
-// Everything it writes runs as-is: `bun install && bun run dev` gives a
-// project that builds, validates and loads in Elbert, with comments saying
-// where to change things.
+// Everything it writes runs as-is: `bun install && bun run dev` gives a project
+// that builds, validates and loads in Elbert, with comments saying where to
+// change things.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,15 +10,13 @@ import path from 'node:path';
 export interface InitOptions {
   /** Where to create the project (default: the working directory). */
   dir: string;
-  theme: boolean;
+  theme?: boolean;
   id?: string;
   name?: string;
   /** What to depend on for the SDK: a version range, `file:../path`... */
   sdk?: string;
   force: boolean;
 }
-
-const SCHEMAS = './node_modules/@evolvedmesh/elbert-plugin-sdk/schemas';
 
 export function init(o: InitOptions): { dir: string; id: string; name: string; files: string[] } {
   const dir = path.resolve(o.dir);
@@ -31,9 +29,8 @@ export function init(o: InitOptions): { dir: string; id: string; name: string; f
   if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0 && !o.force) {
     throw new Error(`${dir} is not empty. Pass --force to scaffold into it anyway (existing files are kept).`);
   }
-  const sdk = o.sdk ?? `^${sdkVersion()}`;
-  const files = o.theme ? themeFiles({ id, name, sdk }) : pluginFiles({ id, name, sdk });
-
+  const ctx = { id, name, sdk: o.sdk ?? `^${sdkVersion()}` };
+  const files = o.theme ? themeFiles(ctx) : pluginFiles(ctx);
   const written: string[] = [];
   for (const [rel, content] of Object.entries(files)) {
     const abs = path.join(dir, rel);
@@ -49,7 +46,7 @@ function sdkVersion(): string {
   try {
     return JSON.parse(fs.readFileSync(path.join(import.meta.dir, '..', 'package.json'), 'utf8')).version;
   } catch {
-    return '1.0.0';
+    return '2.0.0';
   }
 }
 
@@ -63,10 +60,12 @@ const titleCase = (slug: string) =>
   slug
     .split('-')
     .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .map((w) => (w[0] as string).toUpperCase() + w.slice(1))
     .join(' ');
 
 const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
+
+const SCHEMAS = './node_modules/@evolvedmesh/elbert-plugin-sdk/schemas';
 
 interface Ctx {
   id: string;
@@ -74,7 +73,133 @@ interface Ctx {
   sdk: string;
 }
 
-function common({ id, sdk }: Ctx, kind: 'plugin' | 'theme'): Record<string, string> {
+function pluginFiles({ id, name, sdk }: Ctx): Record<string, string> {
+  return {
+    'package.json': json({
+      name: id.replace(/\./g, '-'),
+      version: '1.0.0',
+      private: true,
+      type: 'module',
+      scripts: {
+        dev: 'elbert-plugin dev',
+        build: 'elbert-plugin build',
+        check: 'elbert-plugin check && tsc -p .',
+        pack: 'elbert-plugin pack',
+      },
+      dependencies: { '@evolvedmesh/elbert-plugin-sdk': sdk },
+      devDependencies: { typescript: '^5.0.0' },
+    }),
+    '.gitignore': 'node_modules/\ndist/\n*.elbx\n',
+    'tsconfig.json': json({
+      compilerOptions: {
+        target: 'ES2023',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        strict: true,
+        noEmit: true,
+        lib: ['ES2023'],
+        types: [],
+        jsx: 'react-jsx',
+        jsxImportSource: '@evolvedmesh/elbert-plugin-sdk',
+        skipLibCheck: true,
+      },
+      include: ['src'],
+    }),
+    'elbert-plugin.json': json({
+      $schema: `${SCHEMAS}/manifest.schema.json`,
+      id,
+      name,
+      version: '1.0.0',
+      apiVersion: 2,
+      description: `${name}, an Elbert plugin.`,
+      icon: 'hand',
+      entry: 'plugin.js',
+      // Ask only for what you use; the user sees this list. See docs/permissions.md.
+      permissions: [],
+    }),
+    'src/index.tsx': `// ${name} — an Elbert plugin.
+//
+// A plugin is this file (and whatever it imports), bundled into one script.
+// It registers pages, routes and navigation in \`elbert.onActivate\`; a page's
+// \`render\` returns Elbert's own components, so it looks like the rest of the app
+// and follows the user's theme. Docs: docs/getting-started.md.
+
+import { Button, Card, Column, PageHeader, Row, ScrollPage, Text } from '@evolvedmesh/elbert-plugin-sdk';
+
+interface State {
+  count: number;
+}
+
+// A page controller. \`open\` runs when the page opens (return the data it
+// shows, or call \`page.set\` later); \`render\` draws it from \`page.data\` and
+// \`page.state\`, and runs again after every \`set\` or \`setState\`.
+elbert.ui.page<Record<string, never>, State>('home', {
+  async open(page) {
+    // Plugin storage is a JSON key/value file that survives updates.
+    page.setState({ count: (await elbert.storage.get<number>('count')) ?? 0 });
+  },
+  render(page) {
+    const { count = 0 } = page.state;
+    const bump = async () => {
+      page.setState({ count: count + 1 });
+      await elbert.storage.set('count', count + 1);
+    };
+    return (
+      <ScrollPage>
+        <PageHeader title=${JSON.stringify(name)} subtitle="An Elbert plugin" />
+        <Column gap={12}>
+          <Card tone="high" padding={16}>
+            <Text role="titleMedium">You pressed it {count} times.</Text>
+          </Card>
+          <Row gap={8}>
+            <Button label="Press" icon="plus" onPress={bump} />
+            <Button label="Say hello" variant="tonal" onPress={() => elbert.ui.toast('Hello from ${name}')} />
+          </Row>
+        </Column>
+      </ScrollPage>
+    );
+  },
+});
+
+elbert.onActivate(async () => {
+  // A sidebar / rail entry that opens the route below.
+  await elbert.ui.setNavigation({
+    destinations: [{ label: ${JSON.stringify(name)}, icon: 'hand', route: '/${slugify(name) || 'plugin'}' }],
+  });
+  // Route -> page controller.
+  await elbert.ui.setRoutes([{ path: '/${slugify(name) || 'plugin'}', page: 'home', transition: 'fade' }]);
+});
+`,
+    'README.md': `# ${name}
+
+An Elbert plugin.
+
+\`\`\`shell
+bun install
+bun run dev      # builds into dist/ and rebuilds on every save
+\`\`\`
+
+\`dev\` prints how to load it. On this computer: Elbert → **Settings → Plugins → Developer →
+Load development folder**, then pick \`dist/\`. Allow what it asks for. Edits restart the
+plugin and reopen its pages with the state they had.
+
+\`\`\`shell
+bun run check    # validate the manifest, lint src/, type-check
+bun run pack     # writes ${id}-1.0.0.elbx, ready to install or attach to a release
+\`\`\`
+
+## Publishing
+
+Attach the \`.elbx\` to every GitHub release, and add the topic \`elbert-plugin\`
+to the repository (the gear next to **About**) so it shows up in Elbert's **Discover** page. Give the
+repository a description and keep this README informative: Elbert shows both.
+
+Documentation: \`node_modules/@evolvedmesh/elbert-plugin-sdk/docs/\`.
+`,
+  };
+}
+
+function themeFiles({ id, name, sdk }: Ctx): Record<string, string> {
   return {
     'package.json': json({
       name: id.replace(/\./g, '-'),
@@ -87,107 +212,19 @@ function common({ id, sdk }: Ctx, kind: 'plugin' | 'theme'): Record<string, stri
         check: 'elbert-plugin check',
         pack: 'elbert-plugin pack',
       },
-      devDependencies: {
-        '@evolvedmesh/elbert-plugin-sdk': sdk,
-        ...(kind === 'plugin' ? { typescript: '^5.0.0' } : {}),
-      },
+      devDependencies: { '@evolvedmesh/elbert-plugin-sdk': sdk },
     }),
     '.gitignore': 'node_modules/\ndist/\n*.elbx\n',
-  };
-}
-
-function pluginFiles(c: Ctx): Record<string, string> {
-  return {
-    ...common(c, 'plugin'),
-    'tsconfig.json': json({
-      compilerOptions: {
-        target: 'ES2023',
-        module: 'ESNext',
-        moduleResolution: 'Bundler',
-        strict: true,
-        noEmit: true,
-        lib: ['ES2023'],
-        types: ['@evolvedmesh/elbert-plugin-sdk'],
-      },
-      include: ['src'],
-    }),
     'elbert-plugin.json': json({
       $schema: `${SCHEMAS}/manifest.schema.json`,
-      id: c.id,
-      name: c.name,
+      id,
+      name,
       version: '1.0.0',
-      apiVersion: 1,
-      description: `${c.name}, an Elbert plugin.`,
-      icon: 'hand',
-      entry: 'plugin.js',
-      ui: { hello: 'ui/hello.rfwtxt' },
-      // Ask only for what you use; the user sees this list. See docs/permissions.md.
-      permissions: [],
-    }),
-    'src/index.ts': `// ${c.name} - an Elbert plugin.
-//
-// A plugin is this file plus the templates in ui/. It registers pages, routes
-// and navigation in elbert.onActivate; Elbert draws the pages from the
-// templates, using the data you hand it. Docs: docs/getting-started.md.
-
-// A page controller: \`open\` returns the data the template reads as data.*,
-// and each entry of \`events\` answers an \`event "name" {}\` in the template.
-elbert.ui.page('hello', {
-  open: async () => ({ greeting: ${JSON.stringify(`Hello from ${c.name}`)} }),
-  events: {
-    again: () => elbert.ui.toast('Hello again'),
-  },
-});
-
-elbert.onActivate(async () => {
-  // A sidebar / rail entry that opens the route below.
-  await elbert.ui.setNavigation({
-    destinations: [{ label: ${JSON.stringify(c.name)}, icon: 'hand', route: '/hello' }],
-  });
-  // Route -> page controller ('hello') + template widget (library:Widget).
-  await elbert.ui.setRoutes([{ path: '/hello', page: 'hello', widget: 'hello:HelloPage' }]);
-});
-`,
-    'ui/hello.rfwtxt': `// The page's look. 'core' is Flutter's layout widgets; 'elbert' is Elbert's
-// own (docs/widgets.md). Text and colours are roles, so the page follows the
-// user's theme with no styling code.
-import core;
-import elbert;
-
-widget HelloPage = ScrollPage(
-  slivers: [
-    PageInset(
-      sliver: true,
-      child: Column(
-        crossAxisAlignment: "stretch",
-        children: [
-          ThemedText(text: data.greeting, style: "headlineMedium"),
-          SizedBox(height: 16.0),
-          Button(variant: "filled", label: "Say it again", onPressed: event "again" {}),
-        ],
-      ),
-    ),
-  ],
-);
-`,
-    'README.md': readme(c, 'plugin'),
-  };
-}
-
-function themeFiles(c: Ctx): Record<string, string> {
-  return {
-    ...common(c, 'theme'),
-    'elbert-plugin.json': json({
-      $schema: `${SCHEMAS}/manifest.schema.json`,
-      id: c.id,
-      name: c.name,
-      version: '1.0.0',
-      apiVersion: 1,
+      apiVersion: 2,
       type: 'theme',
-      description: `${c.name}, a theme for Elbert.`,
+      description: `${name}, a theme for Elbert.`,
       icon: 'palette',
       theme: 'theme.json',
-      ui: { background: 'ui/background.rfwtxt' },
     }),
     'theme.json': json({
       $schema: `${SCHEMAS}/theme.schema.json`,
@@ -202,34 +239,26 @@ function themeFiles(c: Ctx): Record<string, string> {
       components: {
         card: { borderColor: 'outlineVariant', borderWidth: 1 },
       },
-      strings: { 'app.byline': `${c.name} theme` },
-      background: { ui: 'background', widget: 'Backdrop', dim: 0.1 },
+      strings: { 'app.byline': `${name} theme` },
+      background: { tree: 'background.json', dim: 0.1 },
     }),
-    'ui/background.rfwtxt': `// The backdrop behind every page. A background is data - no code, no network.
-// Colours are roles, so it follows light, dark and AMOLED. Decoration widgets
-// are in docs/widgets.md ("Decoration"). Keep it cheap: it repaints for as
-// long as Elbert is open.
-import core;
-import elbert;
+    // The backdrop behind every page: a component tree with no handlers. Colours are roles, so it
+    // follows light, dark and AMOLED. It redraws for as long as Elbert is open: keep it cheap.
+    'background.json': json({
+      t: 'Stack',
+      p: { fit: 'expand' },
+      c: [
+        {
+          t: 'GradientFill',
+          p: { colors: ['surface', 'primaryContainer', 'surface'], opacity: 0.5, spin: 300 },
+        },
+        { t: 'Orb', p: { color: 'primary', opacity: 0.3, size: 0.8, x: -0.6, y: -0.5, seconds: 40 } },
+        { t: 'Orb', p: { color: 'tertiary', opacity: 0.2, size: 0.6, x: 0.7, y: 0.4, seconds: 55, phase: 0.5 } },
+      ],
+    }),
+    'README.md': `# ${name}
 
-widget Backdrop = Stack(
-  fit: "expand",
-  children: [
-    GradientFill(kind: "linear", colors: ["surface", "primaryContainer", "surface"], opacity: 0.5, spin: 300.0),
-    Orb(color: "primary", opacity: 0.3, size: 0.8, x: -0.6, y: -0.5, seconds: 40.0),
-    Orb(color: "tertiary", opacity: 0.2, size: 0.6, x: 0.7, y: 0.4, seconds: 55.0, phase: 0.5),
-  ],
-);
-`,
-    'README.md': readme(c, 'theme'),
-  };
-}
-
-function readme(c: Ctx, kind: 'plugin' | 'theme'): string {
-  const docs = kind === 'theme' ? 'docs/themes.md' : 'docs/getting-started.md';
-  return `# ${c.name}
-
-An Elbert ${kind}.
+A theme for Elbert.
 
 \`\`\`shell
 bun install
@@ -237,20 +266,19 @@ bun run dev      # builds into dist/ and rebuilds on every save
 \`\`\`
 
 \`dev\` prints how to load it. On this computer: Elbert → **Settings → Plugins → Developer →
-Load development folder**, then pick \`dist/\`. ${kind === 'theme' ? 'Choose it under **Settings → Appearance → Look**.' : 'Allow what it asks for.'}
-Edits reload live.
+Load development folder**, then pick \`dist/\`, and choose it under **Settings → Appearance → Look**.
 
 \`\`\`shell
-bun run check    # validate the manifest${kind === 'theme' ? ', theme.json' : ''} and templates
-bun run pack     # writes ${c.id}-1.0.0.elbx, ready to install or attach to a release
+bun run check    # validate the manifest, theme.json and the background
+bun run pack     # writes ${id}-1.0.0.elbx, ready to install or attach to a release
 \`\`\`
 
 ## Publishing
 
-Attach the \`.elbx\` to every GitHub release, and add the topic \`${kind === 'theme' ? 'elbert-theme' : 'elbert-plugin'}\`
-to the repository (the gear next to **About**) so it shows up in Elbert's **Discover** page. Give the
-repository a description and keep this README informative: Elbert shows both.
+Attach the \`.elbx\` to every GitHub release, and add the topic \`elbert-theme\`
+to the repository (the gear next to **About**) so it shows up in Elbert's **Discover** page.
 
-Documentation: \`node_modules/@evolvedmesh/elbert-plugin-sdk/${docs}\`.
-`;
+Documentation: \`node_modules/@evolvedmesh/elbert-plugin-sdk/docs/themes.md\`.
+`,
+  };
 }

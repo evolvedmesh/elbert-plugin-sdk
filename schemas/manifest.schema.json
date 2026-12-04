@@ -27,8 +27,11 @@
       "description": "Semver."
     },
     "apiVersion": {
-      "const": 1,
-      "description": "The plugin API version you wrote against."
+      "enum": [
+        1,
+        2
+      ],
+      "description": "The plugin API version you wrote against: 2 for a plugin. A theme may stay on 1."
     },
     "type": {
       "enum": [
@@ -57,15 +60,6 @@
       "type": "string",
       "pattern": "^(?!/)(?!.*(^|[\\\\/])\\.\\.([\\\\/]|$))[^:]*$",
       "description": "A theme's theme.json (themes only)."
-    },
-    "ui": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string",
-        "pattern": "^(?!/)(?!.*(^|[\\\\/])\\.\\.([\\\\/]|$))[^:]*$",
-        "description": "A path inside the package."
-      },
-      "description": "Library name -> .rfwtxt template file."
     },
     "permissions": {
       "type": "array",
@@ -205,6 +199,9 @@
       "properties": {
         "type": {
           "const": "plugin"
+        },
+        "apiVersion": {
+          "const": 2
         }
       },
       "required": [

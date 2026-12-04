@@ -1,26 +1,24 @@
 {
   "name": "@evolvedmesh/elbert-plugin-sdk",
-  "version": "1.7.0",
-  "description": "Types, build tooling and documentation for Elbert plugins.",
+  "version": "2.0.0-dev.0",
+  "description": "Types, components, build tooling and documentation for Elbert plugins (API 2: TSX pages).",
   "license": "MIT",
   "type": "module",
-  "types": "types/elbert.d.ts",
+  "types": "./src/index.ts",
   "exports": {
-    ".": {
-      "types": "./types/elbert.d.ts"
-    },
-    "./theme": {
-      "types": "./types/theme.d.ts"
-    },
-    "./layout": {
-      "types": "./types/layout.d.ts"
-    }
+    ".": "./src/index.ts",
+    "./jsx-runtime": "./src/jsx-runtime.ts",
+    "./jsx-dev-runtime": "./src/jsx-runtime.ts",
+    "./types": "./types/elbert.d.ts",
+    "./theme": "./types/theme.d.ts",
+    "./layout": "./types/layout.d.ts"
   },
   "bin": {
     "elbert-plugin": "bin/elbert-plugin.ts"
   },
   "files": [
     "bin",
+    "src",
     "types",
     "schemas",
     "docs",
@@ -39,14 +37,17 @@
     "music"
   ],
   "scripts": {
-    "typecheck": "tsc -p . && tsc -p examples/radio-browser",
+    "typecheck": "tsc -p . && tsc -p examples/radio-browser && tsc -p examples/gallery",
     "lint": "biome check .",
     "format": "biome format --write .",
     "fix": "biome check --write .",
-    "check": "bun run typecheck && bun run lint && bun scripts/gen-schemas.ts --check && bun run docs:check && bun run example:build && bun run theme:build",
+    "test": "bun test",
+    "check": "bun run typecheck && bun run lint && bun scripts/gen-schemas.ts --check && bun run docs:check && bun run example:build && bun run gallery:build && bun run theme:build && bun test",
     "example:build": "cd examples/radio-browser && bun ../../bin/elbert-plugin.ts build",
     "example:pack": "cd examples/radio-browser && bun ../../bin/elbert-plugin.ts pack --to ../../dist",
+    "gallery:build": "cd examples/gallery && bun ../../bin/elbert-plugin.ts build",
     "schemas": "bun scripts/gen-schemas.ts",
+    "icons": "bun scripts/gen-lucide-names.ts",
     "docs:check": "bun scripts/check-docs.ts",
     "theme:build": "cd examples/dusk-theme && bun ../../bin/elbert-plugin.ts build",
     "theme:pack": "cd examples/dusk-theme && bun ../../bin/elbert-plugin.ts pack --to ../../dist"

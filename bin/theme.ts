@@ -1,9 +1,10 @@
 // What a theme plugin's `theme.json` may say — the same rules Elbert applies at
-// install time (lib/theme/theme_pack.dart there), so `check` finds the
-// problems before a user does.
+// install time (`crates/elbert-ui/src/theme/pack.rs` there), so `check` finds
+// the problems before a user does.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import * as components from '../src/components';
 import { validateLayout } from './layout';
 
 // biome-ignore lint/suspicious/noExplicitAny: theme.json is untrusted JSON, validated by hand below.
@@ -45,7 +46,6 @@ export const COLOR_ROLES = [
   'scrim',
 ];
 export const RADIUS_TOKENS = ['extraSmall', 'small', 'medium', 'large', 'largeIncreased', 'extraLarge', 'extraLargeIncreased'];
-export const SLOTS = ['songRow', 'albumCard'];
 
 /** Text a theme may replace (Elbert's own text in the comments of docs/themes.md). */
 export const STRING_KEYS = [
@@ -90,13 +90,8 @@ export const COMPONENT_RANGES: Record<string, [number, number]> = {
   coverRadius: [0, 200],
 };
 
-/** Widget names a theme's templates can't declare: Flutter core's and Elbert's decoration and slot widgets. */
-const RESERVED_WIDGETS = [
-  ...'AnimationDefaults Align AspectRatio Center ClipRRect ColoredBox Column Container DefaultTextStyle Directionality Expanded Flexible FittedBox FractionallySizedBox GestureDetector GridView Icon IconTheme IntrinsicHeight IntrinsicWidth Image ListBody ListView Opacity Padding Placeholder Positioned Rotation Row SafeArea Scale SingleChildScrollView SizedBox SizedBoxExpand SizedBoxShrink Spacer Stack Text Wrap'.split(
-    ' ',
-  ),
-  ...'GradientFill Orb Particles Waves Spin Drift Pulse TrackCover NowPlaying ThemedText ThemedIcon Panel'.split(' '),
-];
+/** What a background tree may be built from: the SDK's components, and text. */
+const NODES = new Set(['#text', 'Fragment', ...Object.keys(components).filter((n) => /^[A-Z]/.test(n))]);
 
 const COLOR_SETS = ['light', 'dark', 'amoled'];
 const BUTTON_SHAPES = ['pill', 'rounded', 'square'];
@@ -119,11 +114,48 @@ export function readTheme(root: string, m: Json): Json | undefined {
   }
 }
 
-/** Every file of a theme beyond the manifest and templates: theme.json and fonts. */
+/** Every file of a theme beyond the manifest and assets: theme.json, fonts and the background. */
 export function themeFiles(root: string, m: Json): string[] {
   if (m.type !== 'theme' || typeof m.theme !== 'string') return [];
   const theme = readTheme(root, m);
-  return [m.theme, ...(theme ? fontFiles(theme) : [])];
+  const tree = theme?.background?.tree;
+  return [m.theme, ...(theme ? fontFiles(theme) : []), ...(safe(tree) ? [tree] : [])];
+}
+
+/** What is wrong with a background's component tree: unknown components and anything that implies code. */
+function treeProblems(root: string, file: string): string[] {
+  const abs = path.join(root, file);
+  if (!fs.existsSync(abs)) return [`${file} does not exist`];
+  let tree: unknown;
+  try {
+    tree = JSON.parse(fs.readFileSync(abs, 'utf8'));
+  } catch (e) {
+    return [`${file} is not valid JSON: ${e instanceof Error ? e.message : e}`];
+  }
+  const problems: string[] = [];
+  const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+  const props = (value: unknown, at: string) => {
+    if (Array.isArray(value)) for (const [i, v] of value.entries()) props(v, `${at}[${i}]`);
+    else if (isObject(value)) {
+      if ('$h' in value) problems.push(`${file}: ${at} is a handler, and a theme runs no code`);
+      for (const [k, v] of Object.entries(value)) props(v, `${at}.${k}`);
+    } else if (typeof value === 'string' && /^https?:\/\//i.test(value) && /\.(src|coverUrl|heroUrl|art|artDark|image)$/.test(at)) {
+      problems.push(`${file}: ${at} must be a file in the theme, not a URL`);
+    }
+  };
+  const node = (v: unknown, at: string) => {
+    if (!isObject(v) || typeof v.t !== 'string') {
+      problems.push(`${file}: ${at} must be a component: { "t": name, "p": props, "c": children }`);
+      return;
+    }
+    if (!NODES.has(v.t)) problems.push(`${file}: ${at} names "${v.t}", which is not a component`);
+    if (v.p !== undefined && !isObject(v.p)) problems.push(`${file}: ${at}.p must be an object`);
+    else if (v.p !== undefined) props(v.p, `${at}.p`);
+    if (v.c !== undefined && !Array.isArray(v.c)) problems.push(`${file}: ${at}.c must be a list`);
+    else for (const [i, child] of (v.c ?? []).entries()) node(child, `${at}.c[${i}]`);
+  };
+  node(tree, 'tree');
+  return problems;
 }
 
 export function validateTheme(root: string, m: Json): string[] {
@@ -224,37 +256,17 @@ export function validateTheme(root: string, m: Json): string[] {
     else if (typeof v !== 'string' || v.length > 80) bad(`strings.${key}`, 'must be a string of at most 80 characters');
   }
 
-  const declared = (lib: unknown): string[] => {
-    if (typeof lib !== 'string' || !fs.existsSync(path.join(root, lib))) return [];
-    return [...fs.readFileSync(path.join(root, lib), 'utf8').matchAll(/^\s*widget\s+([A-Za-z0-9_]+)/gm)].map((m) => m[1]);
-  };
-  for (const [name, lib] of Object.entries(m.ui ?? {})) {
-    for (const w of declared(lib)) {
-      if (RESERVED_WIDGETS.includes(w))
-        problems.push(`ui "${name}": declares a widget named ${w}, which is already an Elbert or Flutter widget - pick another name`);
-    }
-  }
-
-  for (const [slot, ref] of Object.entries(t.templates ?? {}) as [string, Json][]) {
-    if (!SLOTS.includes(slot)) {
-      bad(`templates.${slot}`, `is not a slot (use ${SLOTS.join(', ')})`);
-      continue;
-    }
-    if (typeof ref?.ui !== 'string' || typeof ref?.widget !== 'string') bad(`templates.${slot}`, 'needs "ui" (a library from the manifest) and "widget"');
-    else if (typeof m.ui?.[ref.ui] !== 'string') bad(`templates.${slot}.ui`, `"${ref.ui}" is not in the manifest's "ui"`);
-    else if (!declared(m.ui[ref.ui]).includes(ref.widget)) bad(`templates.${slot}.widget`, `${m.ui[ref.ui]} declares no widget named "${ref.widget}"`);
+  if (t.templates !== undefined && t.templates !== null && Object.keys(t.templates).length) {
+    bad('templates', '(RFW slot templates) are not supported in API 2 yet');
   }
 
   const bg = t.background;
-  if (bg !== undefined) {
-    if (typeof bg.ui !== 'string' || typeof bg.widget !== 'string') bad('background', 'needs "ui" (a library from the manifest) and "widget"');
-    else {
-      const lib = m.ui?.[bg.ui];
-      if (typeof lib !== 'string') bad('background.ui', `"${bg.ui}" is not in the manifest's "ui"`);
-      else if (fs.existsSync(path.join(root, lib)) && !new RegExp(`^\\s*widget\\s+${bg.widget}\\b`, 'm').test(fs.readFileSync(path.join(root, lib), 'utf8'))) {
-        bad('background.widget', `${lib} declares no widget named "${bg.widget}"`);
-      }
-    }
+  if (bg !== undefined && bg !== null) {
+    if (bg.ui !== undefined || bg.widget !== undefined) {
+      bad('background', 'is a component tree in API 2: { "tree": "background.json", "dim": 0.3 }');
+    } else if (typeof bg.tree !== 'string' || !bg.tree.trim()) bad('background', 'needs "tree" (a JSON component tree in the theme)');
+    else if (!safe(bg.tree)) bad('background.tree', `path "${bg.tree}" must stay inside the theme`);
+    else problems.push(...treeProblems(root, bg.tree));
     if (bg.dim !== undefined) inRange('background.dim', bg.dim, 0, 1);
   }
 

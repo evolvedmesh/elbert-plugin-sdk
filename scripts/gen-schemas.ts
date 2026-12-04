@@ -21,7 +21,7 @@ import {
   SURFACES,
 } from '../bin/layout';
 import { LUCIDE_NAMES } from '../bin/lucide-names';
-import { COLOR_ROLES, COMPONENT_RANGES, COMPONENTS, RADIUS_TOKENS, SLOTS, STRING_KEYS } from '../bin/theme';
+import { COLOR_ROLES, COMPONENT_RANGES, COMPONENTS, RADIUS_TOKENS, STRING_KEYS } from '../bin/theme';
 
 const dir = path.join(import.meta.dir, '..', 'schemas');
 const HEX = '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$';
@@ -74,16 +74,6 @@ const colorSetDef = {
 };
 const colorSet = (what: string) => ({ description: what, $ref: '#/definitions/colorSet' });
 
-const templateRef = {
-  type: 'object',
-  required: ['ui', 'widget'],
-  additionalProperties: false,
-  properties: {
-    ui: { type: 'string', description: 'A library from the manifest\'s "ui".' },
-    widget: { type: 'string', description: 'A widget that library declares. Not named like a core or Elbert widget.' },
-  },
-};
-
 // ---- The layout format (bin/layout.ts) -------------------------------------
 
 const range = ([minimum, maximum]: readonly [number, number], description?: string) => ({ type: 'number', minimum, maximum, description });
@@ -109,7 +99,7 @@ const BLOCK_DESCRIPTIONS: Record<string, string> = {
   note: 'A heading and some words.',
   spacer: 'Empty space.',
   cards: 'Plugin pages only: tiles the plugin supplies.',
-  widget: "Plugin pages only: one of the plugin's templates.",
+  widget: "Plugin pages only: one of the page's own components.",
 };
 
 const BLOCK_FIELDS: Record<string, unknown> = {
@@ -154,15 +144,15 @@ const BLOCK_FIELDS: Record<string, unknown> = {
       properties: {
         title: { type: 'string', minLength: 1 },
         subtitle: { type: 'string' },
-        image: { type: 'string', description: 'An http(s) image URL.' },
+        image: { type: 'string', description: 'An http(s) image URL, or an asset of the plugin.' },
         icon: { type: 'string', description: 'A Lucide icon name, shown without an image.' },
         route,
-        event: { type: 'string', description: "Sent to the page controller's events[event], with args." },
+        event: { type: 'string', description: "Handed to LayoutBlocks' onEvent, with args." },
         args: { type: 'object' },
       },
     },
   },
-  widget: { type: 'string', pattern: ':', description: '"library:Widget", a library from the manifest\'s "ui".' },
+  widget: { type: 'string', minLength: 1, description: "A key of LayoutBlocks' widgets." },
 };
 
 function blockSchema(type: string) {
@@ -319,20 +309,13 @@ const theme = {
       additionalProperties: false,
       properties: Object.fromEntries(STRING_KEYS.map((k) => [k, { type: 'string', maxLength: 80 }])),
     },
-    templates: {
-      type: 'object',
-      description: "Templates that draw a component's body. Elbert keeps its behaviour.",
-      additionalProperties: false,
-      properties: Object.fromEntries(SLOTS.map((s) => [s, templateRef])),
-    },
     background: {
       type: 'object',
-      required: ['ui', 'widget'],
+      required: ['tree'],
       description: 'A backdrop drawn behind every page.',
       additionalProperties: false,
       properties: {
-        ui: { type: 'string', description: 'A library from the manifest\'s "ui".' },
-        widget: { type: 'string' },
+        tree: { type: 'string', description: 'A JSON component tree inside the theme.' },
         dim: { type: 'number', minimum: 0, maximum: 1, description: 'How far the surface colour is laid back over it.' },
       },
     },
@@ -359,14 +342,13 @@ const manifest = {
     },
     name: { type: 'string', minLength: 1 },
     version: { type: 'string', pattern: '^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$', description: 'Semver.' },
-    apiVersion: { const: 1, description: 'The plugin API version you wrote against.' },
+    apiVersion: { enum: [1, 2], description: 'The plugin API version you wrote against: 2 for a plugin. A theme may stay on 1.' },
     type: { enum: ['plugin', 'theme'], default: 'plugin', description: 'A theme changes how Elbert looks and runs no code.' },
     description: { type: 'string' },
     author: { type: 'string' },
     icon: { type: 'string', description: 'A Lucide icon name.' },
     entry: { ...path_, description: 'The bundled JavaScript file (plugins only).' },
     theme: { ...path_, description: "A theme's theme.json (themes only)." },
-    ui: { type: 'object', additionalProperties: path_, description: 'Library name -> .rfwtxt template file.' },
     permissions: { type: 'array', items: { enum: PERMISSIONS }, uniqueItems: true, description: 'Plugins only. Ask only for what you use.' },
     platforms: { type: 'array', items: { enum: ['linux', 'windows', 'macos', 'android', 'ios'] }, uniqueItems: true },
     android: {
@@ -406,7 +388,7 @@ const manifest = {
       required: ['type', 'theme'],
       not: { anyOf: [{ required: ['entry'] }, { required: ['android'] }, { required: ['migrate'] }, { required: ['permissions'] }] },
     },
-    { properties: { type: { const: 'plugin' } }, required: ['entry'], not: { required: ['theme'] } },
+    { properties: { type: { const: 'plugin' }, apiVersion: { const: 2 } }, required: ['entry'], not: { required: ['theme'] } },
   ],
 };
 

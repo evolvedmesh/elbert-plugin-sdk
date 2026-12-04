@@ -8,7 +8,7 @@ dock. It is plain JSON, and the same format turns up in three places:
 | --- | --- |
 | **Settings → Layout** in Elbert | Users arrange Home and the sidebar by dragging, then export, edit or import the file. |
 | **A theme's `theme.json`**, as `layouts` | The theme rearranges the pages as well as restyling them. See [themes](themes.md#layouts-arranging-the-pages). |
-| **A plugin page** routed with `layout: true` | The page is drawn from blocks instead of a template. See [below](#plugin-pages-built-from-blocks). |
+| **A plugin page**, with `<LayoutBlocks>` | The page is drawn from blocks. See [below](#plugin-pages-built-from-blocks). |
 
 `types/layout.d.ts` types it (`import type { ElbertLayout } from '@evolvedmesh/elbert-plugin-sdk/layout'`).
 `schemas/layout.schema.json` lets an editor complete and check a layout file. `elbert-plugin check`
@@ -100,7 +100,7 @@ Every **block** has a `type`, and optionally these fields:
 | `note` | `title`, `text` | A heading and some words |
 | `spacer` | `size` | Empty space |
 | `cards` | `title`, `cards`, `display`, `tileSize` | Plugin pages only, [below](#plugin-pages-built-from-blocks) |
-| `widget` | `widget` | Plugin pages only |
+| `widget` | `widget` | Plugin pages only: a key of `LayoutBlocks`' `widgets` |
 
 - `display` is `rail` (one scrolling row, the default) or `grid`.
 - `tileSize` is a tile's width, 64 - 480. Leave it out for Elbert's size at the page width.
@@ -145,51 +145,53 @@ library's own, so pins are personal. A theme is better off with blocks that fill
 
 ## Plugin pages built from blocks
 
-A route with `layout: true` instead of a `widget` draws its page from `data.blocks`, a list of rows
-exactly like `home.rows`. Pages may use every block above, and two more:
+A page draws a list of rows, exactly like `home.rows`, with the `LayoutBlocks` component. Pages may
+use every block above, and two more:
 
 - **`cards`**: tiles you supply, each `{ title, subtitle?, image?, icon?, route? | event?, args? }`. A
-  `route` opens on tap; an `event` goes to your controller's `events[event]` with `args`.
-- **`widget`**: one of your own templates, `library:Widget`, given the page's data. Mix Elbert's
-  blocks with your own drawing wherever a block won't do.
+  `route` opens on tap; an `event` calls `onEvent(event, args)`. `image` is a URL or an asset of your
+  plugin.
+- **`widget`**: one of your own components, named in the `widgets` prop. Mix Elbert's blocks with
+  your own drawing wherever a block won't do.
 
-```ts
+```tsx
+import { LayoutBlocks, ScrollPage, StatHero } from '@evolvedmesh/elbert-plugin-sdk';
+
 elbert.ui.page('home', {
-  open: () => ({
-    blocks: [
-      { blocks: [{ type: 'note', title: 'Radio', text: 'Stations near you' }], spaceBefore: 0 },
-      {
-        blocks: [
+  render: () => (
+    <ScrollPage>
+      <LayoutBlocks
+        blocks={[
+          { blocks: [{ type: 'note', title: 'Radio', text: 'Stations near you' }], spaceBefore: 0 },
           {
-            type: 'cards',
-            title: 'Popular',
-            cards: [{ title: 'Jazz FM', image: 'https://example.com/jazz.png', event: 'play', args: { id: 1 } }],
+            blocks: [
+              {
+                type: 'cards',
+                title: 'Popular',
+                cards: [{ title: 'Jazz FM', image: 'https://example.com/jazz.png', event: 'play', args: { id: 1 } }],
+              },
+            ],
           },
-        ],
-      },
-      { blocks: [{ type: 'widget', widget: 'radio:NowOnAir' }] },
-    ],
-  }),
-  events: {
-    play: (_page, args) => {
-      console.log('play', args.id);
-    },
-  },
+          { blocks: [{ type: 'widget', widget: 'onAir' }] },
+        ]}
+        widgets={{ onAir: <StatHero caption="ON AIR" value={128} unit="listeners" /> }}
+        onEvent={(event, args) => console.log(event, args)}
+      />
+    </ScrollPage>
+  ),
 });
 
 elbert.onActivate(async () => {
-  await elbert.ui.setRoutes([{ path: '/radio', page: 'home', layout: true }]);
+  await elbert.ui.setRoutes([{ path: '/radio', page: 'home' }]);
 });
 ```
 
-For completion on the blocks, type the controller with `LayoutPageData`
-(`import type { LayoutPageData } from '@evolvedmesh/elbert-plugin-sdk'`), as in
-`elbert.ui.page<LayoutPageData>('home', { … })`.
+For completion on rows built elsewhere, type them as `PageRow[]`
+(`import type { PageRow } from '@evolvedmesh/elbert-plugin-sdk'`).
 
-`page.set({ blocks })` redraws the page. A list Elbert can't read is reported in the plugin's log
-(and the dev overlay). The page keeps showing the last good one, or says it has no blocks if there
-never was one.
+New `blocks` redraw the page. A list Elbert can't read is reported in the plugin's log (and the dev
+overlay). The page keeps showing the last good one, or says what is wrong if there never was one.
 
-Use a template when the page needs a design of its own, and blocks when Elbert's rails, tiles and
-cards already say what you mean. Block pages pick up the user's theme, and a theme's slot templates,
-without any work from you.
+Use your own components when the page needs a design of its own, and blocks when Elbert's rails,
+tiles and cards already say what you mean. Block pages pick up the user's theme without any work from
+you.

@@ -227,7 +227,7 @@ class Validator {
     const route = this.route(b, where, 'route');
     if (type === 'shortcut' && route === undefined && b.action === undefined) this.bad(where, 'needs a "route" or an "action"');
     this.icon(b, where, 'icon');
-    if (type === 'widget' && (typeof b.widget !== 'string' || !b.widget.includes(':'))) this.bad(`${where}.widget`, 'must name a widget as "library:Widget"');
+    if (type === 'widget' && (typeof b.widget !== 'string' || !b.widget)) this.bad(`${where}.widget`, "must name one of the page's widgets");
 
     if (b.style !== undefined) {
       if (!isObject(b.style)) this.bad(`${where}.style`, 'must be an object');
