@@ -1,0 +1,345 @@
+/* The page's own look. Elbert's theme is in variables: --elbert-primary, --elbert-surface-container,
+   --elbert-on-surface…, --elbert-font and --elbert-radius-*; they follow the user's theme and accent. */
+:root {
+  --gap: 16px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--gap) * 1.5);
+  padding: 24px 32px 48px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.page.compact {
+  padding: 16px;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--elbert-on-primary);
+  padding: 8px 16px;
+  border-radius: var(--elbert-radius-large);
+  align-self: flex-start;
+}
+
+.muted {
+  color: var(--elbert-on-surface-variant);
+  margin: 4px 0 0;
+}
+
+code {
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+h3 {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+}
+
+/* ---- Now playing ---------------------------------------------------------------------------- */
+
+.now-playing {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 24px;
+  align-items: center;
+  padding: 20px;
+  border-radius: var(--elbert-radius-extra-large);
+  background: linear-gradient(135deg, var(--elbert-primary-container), var(--elbert-surface-container-high));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+@media (max-width: 599px) {
+  .now-playing {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+}
+
+.art {
+  width: 160px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle,
+    var(--elbert-surface-container-highest) 0 18%,
+    var(--elbert-primary) 19% 22%,
+    var(--elbert-surface-container-lowest) 23%
+  );
+  box-shadow: inset 0 0 0 6px rgb(255 255 255 / 0.06);
+}
+
+.art[data-playing="true"] .disc {
+  animation: pulse 1.6s var(--ease) infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.4;
+    width: 20px;
+    height: 20px;
+  }
+  to {
+    opacity: 1;
+    width: 36px;
+    height: 36px;
+  }
+}
+
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--elbert-primary);
+}
+
+.meta h2 {
+  margin: 4px 0 0;
+  font-size: 1.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track {
+  margin-top: 16px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--elbert-on-surface) 12%, transparent);
+  cursor: pointer;
+  overflow: hidden;
+  transition: height 150ms var(--ease);
+}
+
+.track:hover {
+  height: 12px;
+}
+
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--elbert-primary), var(--elbert-tertiary));
+  transition: width 1s linear;
+}
+
+.times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--elbert-on-surface-variant);
+}
+
+.controls {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+@media (max-width: 599px) {
+  .controls {
+    justify-content: center;
+  }
+}
+
+.round {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--elbert-outline-variant);
+  background: transparent;
+  color: var(--elbert-on-surface);
+  transition:
+    background-color 120ms,
+    transform 120ms;
+}
+
+.round:hover {
+  background: var(--elbert-surface-container-highest);
+}
+
+.round:active {
+  opacity: 0.7;
+}
+
+.round.primary {
+  width: 56px;
+  height: 56px;
+  border: none;
+  background: var(--elbert-primary);
+  color: var(--elbert-on-primary);
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+/* ---- Notes ---------------------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+input:not([type="range"]):not([type="checkbox"]),
+select {
+  padding: 10px 12px;
+  border-radius: var(--elbert-radius-medium);
+  border: 1px solid var(--elbert-outline-variant);
+  background: var(--elbert-surface-container);
+}
+
+input:not([type="range"]):not([type="checkbox"]):focus {
+  border-color: var(--elbert-primary);
+  outline: 2px solid var(--elbert-primary);
+  outline-offset: 1px;
+}
+
+input::placeholder {
+  color: var(--elbert-outline);
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: it sets only flex, which no field rule sets. */
+.form input:not([type]) {
+  flex: 1 1 220px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: none;
+  background: var(--elbert-secondary-container);
+  color: var(--elbert-on-secondary-container);
+  font-weight: 600;
+}
+
+.pill:hover:not(:disabled) {
+  background: var(--elbert-secondary);
+  color: var(--elbert-on-secondary);
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  color: var(--elbert-on-surface-variant);
+}
+
+.grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr));
+  gap: 12px;
+}
+
+.disclosure {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--elbert-primary);
+  text-decoration: underline;
+}
+
+.fade-in {
+  margin-top: 12px;
+  animation: fade 300ms var(--ease) both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+    margin-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in,
+  .art[data-playing="true"] .disc {
+    animation: none;
+  }
+}
+
+/* ---- HTML inside Elbert's components (kit.tsx, settings.tsx) ----------------------------------- */
+
+.meter {
+  position: relative;
+  height: 32px;
+  border-radius: var(--elbert-radius-medium);
+  background: var(--elbert-surface-container-highest);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+
+.meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--elbert-primary-container), var(--elbert-primary));
+  transition: width 200ms var(--ease);
+}
+
+.meter[data-loud="true"] .meter-fill {
+  background: linear-gradient(90deg, var(--elbert-error-container), var(--elbert-error));
+}
+
+.meter span {
+  position: relative;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview {
+  padding: 20px;
+  border-radius: var(--elbert-radius-large);
+  border-left: 6px solid var(--elbert-primary);
+  background: var(--elbert-surface-container);
+}
+
+.preview.compact {
+  padding: 8px 12px;
+}
+
+.preview[data-accent="tertiary"] {
+  border-left-color: var(--elbert-tertiary);
+}
+
+.preview[data-accent="error"] {
+  border-left-color: var(--elbert-error);
+}
+
+.preview p {
+  margin: 4px 0 0;
+  color: var(--elbert-on-surface-variant);
+}

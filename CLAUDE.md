@@ -3,12 +3,15 @@
 Types, components, build tooling, documentation and samples for writing
 [Elbert](https://github.com/evolvedmesh/elbert) plugins and themes. This is **plugin API 2**, for
 Elbert's Rust + GPUI rewrite (its `rewrite/gpui` branch): pages are TSX drawn with Elbert's own
-components. API 1 (the Flutter app, Remote Flutter Widgets templates) belongs to the 1.x releases;
+components, or React and CSS through `react/` (`@evolvedmesh/elbert-react`). API 1 (the Flutter app, Remote Flutter Widgets templates) belongs to the 1.x releases;
 don't bring `.rfwtxt` or Dart references back here.
 
-Published as `@evolvedmesh/elbert-plugin-sdk`. Releases are cut by semantic-release (`main`, and
-`dev` as a prerelease), so commit messages must be Conventional Commits. Don't commit or push unless
-asked.
+The package is `@evolvedmesh/elbert-plugin-sdk`, **never published to npm** (the user's decision of
+2026-12-09): authors get it from GitHub with `create.ts` (below), and every release carries
+`elbert-plugin-sdk.tgz` and `elbert-react.tgz` (`scripts/pack-release.ts`, attached by
+`@semantic-release/github`). Releases are cut by semantic-release (`main`, and `dev` as a prerelease;
+`scripts/set-version.ts` versions both packages together), so commit messages must be Conventional
+Commits. Don't commit or push unless asked.
 
 ## The host, and what mirrors it
 
@@ -25,17 +28,23 @@ together.
 | `types/layout.d.ts`, `bin/layout.ts` | `crates/elbert-services/src/layout/` |
 | `bin/lucide-names.ts` (generated) | `crates/elbert-ui/assets/icons/codepoints.json` |
 | the protocol in `bin/dev.ts` | `crates/elbert-plugins/src/dev/` |
+| `react/` (`@evolvedmesh/elbert-react`) | `packages/react` (`@elbert/react`); its pages are drawn by `crates/elbert-app/src/plugins/render/web/` |
+| `types/theme.d.ts` `player`, the `player` checks in `bin/theme.ts` | `crates/elbert-ui/src/theme/player_pack.rs` |
 
 - Prefer adding to changing: installed plugins depend on every name, prop and error code. A breaking
   change bumps the host's API version and `apiVersion` here.
 - **A new component** is an export in `src/components.ts` with typed props, a case in the host's
   renderer, a section in `docs/components.md` (a test checks every export is named there) and,
   ideally, a use in `examples/gallery`.
-- Elbert's repository keeps its own copy of the SDK at `packages/plugin-sdk` (`@elbert/plugin-sdk`),
-  which its bundled plugins and host tests use: the host checks that every component *that* copy
-  exports is drawn, and runs *that* copy's manifest cases. This repository is the published one and
-  also has themes, the layout validator and the cookbook. Shared files differ only in the package
-  name and formatting, so carry a change to both.
+- Elbert's repository keeps its own copy of the SDK at `packages/plugin-sdk` (`@elbert/plugin-sdk`)
+  and `packages/react` (`@elbert/react`), which its bundled plugins and host tests use: the host checks
+  that every component *that* copy exports is drawn, and runs *that* copy's manifest cases. This
+  repository is the published one and also has the theme templates and validator, the layout
+  validator, the schemas and the cookbook. Shared files differ only in the package names and
+  formatting (`create.ts` and `scripts/try-init.ts` are the same file in both, apart from names), so
+  carry a change to both. `react/`, `examples/react-demo`, `examples/mui-demo` and
+  `examples/theme-nebula` are copies of Elbert's and formatted at its 120 columns (`biome.json`'s
+  override) so they stay byte-for-byte comparable.
 
 ## Commands
 
@@ -44,7 +53,8 @@ test runner. Don't introduce npm/pnpm/yarn, Node-only tooling or esbuild.
 
 ```shell
 bun install
-bun run check            # what CI runs: tsc, Biome, schemas, doc snippets, the three samples, tests
+bun run check            # what CI runs: tsc, Biome, schemas, doc snippets, every sample built, tests, react/'s check
+bun run try-init         # also in CI: new projects every way the docs give (create.ts, init, --react, --theme, --update)
 bun run fix              # biome check --write
 bun run schemas          # rewrite schemas/ from the tables in bin/
 bun run icons            # rewrite bin/lucide-names.ts; ELBERT_DIR=<rewrite checkout> (default ../elbert)
@@ -61,6 +71,25 @@ bun run example:pack     # → dist/
   `types/` is exempt from `noExplicitAny`/`noConfusingVoidType` on purpose.
 - Releases run semantic-release under `bunx --bun`; the version bump is `scripts/set-version.ts`
   (no `@semantic-release/npm`).
+- Bun workspaces: the root (the SDK), `react/` and the samples that have a `package.json`. `react/`'s
+  dev dependency on the SDK is `workspace:*` (Bun resolves the root only that way); its peer
+  dependency is `*`. Biome doesn't format Markdown (2.6 reflowed code blocks to 160 columns).
+
+## Getting the SDK (`create.ts`)
+
+`curl -fsSL https://raw.githubusercontent.com/evolvedmesh/elbert-plugin-sdk/main/create.ts | bun run - my-plugin [--react | --theme]`
+(`docs/getting-started.md`). It lists the tree at `--ref` (default `main`, the latest release; two
+GitHub API calls, 60 an hour without `GITHUB_TOKEN`), finds the SDK wherever `bin/init.ts` is (the
+root here, `packages/plugin-sdk` in Elbert's repository) and React beside or inside it, fetches both
+packages' `files` from raw.githubusercontent at that commit into a temporary folder, turns
+`workspace:` specs into `*` there, and runs the downloaded `init`, which **packs them into the
+project's `vendor/`** as `<name>-<version>-<sha256 8>.tgz` (Bun installs a `file:` folder
+dependency's dev dependencies, and never reinstalls a `file:` tarball that keeps its name). Projects
+commit `vendor/`. `--update [--react]` re-vendors in an existing project (the SDK may be a dev
+dependency: a theme's) and removes the tarballs it replaced; `--from <clone>` skips GitHub. `init`
+alone depends on the SDK from where it came (`defaultSdk`: a checkout → vendor/, `bunx -p <tgz>` →
+that tarball, else `^version`). A theme's package is every file of the project but its sources, the
+tooling's files, `vendor/` and its papers (`themeFiles`).
 
 ## The CLI (`bin/elbert-plugin.ts`)
 
@@ -74,7 +103,7 @@ A Bun script with `fflate` (zip) as the package's only dependency.
 - `check`: the manifest rules, a theme's rules, and a lint of `src/` (a call whose permission isn't
   asked for, a permission never used, an icon name Elbert can't draw).
 - `pack`: zips `dist/` into `<id>-<version>.elbx`, skipping dot entries and `*.map`.
-- `init`: scaffolds a plugin (or a theme with `--theme`) from the templates in `bin/init.ts`, which
+- `init`: scaffolds a plugin (a React one with `--react`, a theme with `--theme`) from the templates in `bin/init.ts`, which
   must always produce a project that passes `check`, builds and packs (the tests do this) and loads
   in Elbert. It never overwrites a file.
 - `dev` (`bin/dev.ts`), `version`.
@@ -103,6 +132,10 @@ Two transports, both active at once:
   action, storage).
 - `examples/gallery`: every component, a page to a family. The quickest way to see a renderer change.
 - `examples/dusk-theme`: a theme with an animated background.
+- `examples/react-demo`: React pages (HTML and CSS, Elbert's components with React state, a settings
+  section, a sheet). `examples/mui-demo`: Material UI controlling the player.
+- `examples/theme-nebula`: a player theme (its own trees, a WGSL background, a TV page from its
+  script).
 
 To see one in the app, load its `dist/` from Settings → Plugins → Developer.
 
@@ -110,16 +143,19 @@ To see one in the app, load its `dist/` from Settings → Plugins → Developer.
 
 - **Runtime:** QuickJS-ng, one engine per plugin on its own thread. No Node, browser or `URL`
   globals; timers and `console` come from the host. 256 MB heap, 512 KB stack, 10 s per call.
-- **Pages:** `render(page)` returns a tree of components; there is no React, DOM or webview, and no
-  hooks. State lives in `page.data` and `page.state`. Functions in the tree become handler ids;
-  list handlers receive an **index**. Inputs are controlled.
+- **Pages:** `render(page)` returns a tree of components. State lives in `page.data` and
+  `page.state`. Functions in the tree become handler ids; list handlers receive an **index**. Inputs
+  are controlled. A React page (`docs/react.md`) is real react-dom 19 on `react/`'s own DOM in
+  QuickJS, drawn natively by Elbert: no webview, and no `fetch`, canvas, workers or Shadow DOM.
 - **Colours and text** are named by role, never by value.
 - **Permissions:** `network`, `storage`, `process`, `player`, `library`, `playlists`, `lyrics`,
   `history`. The host checks them; the JS surface is not a security boundary.
 - **Streams** live only in the queue and are never persisted, so their URLs may carry credentials.
-- **Themes** are data only: no `entry`, no permissions. `theme.json`, and optionally a background
+- **Themes** are data, and may bring a script (`entry`, permissions only for it) that runs only while
+  the theme is in use, for the full-screen player (`docs/player-themes.md`: trees bound to the
+  player, a WGSL background, pages of the script). `theme.json`, and optionally a background
   `{ "tree": "background.json", "dim": … }` whose tree is components as JSON (`t`, `p`, `c`), with no
-  handlers and no web images. Don't add anything that needs logic or access. Replacing a song row or
+  handlers and no web images. Replacing a song row or
   album card (`templates.songRow`/`albumCard`) is not supported by the rewrite yet, and `check`
   refuses it.
 - **Layouts** (`docs/layouts.md`): Home, the sidebar and the dock as data. Themes ship them as

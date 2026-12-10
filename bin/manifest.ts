@@ -86,11 +86,18 @@ export function validateManifest(m: Manifest): string[] {
   }
 
   if (isTheme) {
-    // A theme is data: nothing that implies code or access belongs in one.
-    for (const k of ['entry', 'android', 'migrate']) {
-      if (present(m[k])) problems.push(`a theme cannot have "${k}" — themes run no code.`);
+    // A theme is data, and may bring a script for its full-screen player (docs/player-themes.md) that runs only
+    // while it is the theme in use. What belongs to a plugin's life does not belong in one.
+    for (const k of ['android', 'migrate']) {
+      if (present(m[k])) problems.push(`a theme cannot have "${k}".`);
     }
-    if (permissions.length) problems.push('a theme cannot ask for permissions — it can only change how Elbert looks.');
+    if (permissions.length && !present(m.entry)) {
+      problems.push('a theme asks for permissions only for its script ("entry").');
+    }
+    if (present(m.entry)) {
+      if (typeof m.entry !== 'string' || m.entry.trim() === '') problems.push('"entry" must be a non-empty string.');
+      else if (!isSafeRelative(m.entry.trim())) problems.push(`"entry" path "${m.entry}" must stay inside the plugin.`);
+    }
     if (!present(m.theme)) problems.push('"theme" must be a non-empty string.');
     else if (!isSafeRelative(m.theme)) problems.push(`"theme" path "${m.theme}" must stay inside the plugin.`);
   } else {
@@ -145,6 +152,11 @@ export const API_PERMISSIONS: Record<string, string> = {
   history: 'history',
 };
 
+/** Hooks of `@evolvedmesh/elbert-react` that call a part of the API for you. */
+export const HOOK_PERMISSIONS: Record<string, string> = {
+  usePlayer: 'player',
+};
+
 function* sourceFiles(dir: string): Generator<string> {
   if (!fs.existsSync(dir)) return;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -174,6 +186,9 @@ export function lintSource(root: string, m: Manifest): string[] {
     const rel = path.relative(root, file).split(path.sep).join('/');
     for (const [ns, perm] of Object.entries(API_PERMISSIONS)) {
       if (new RegExp(`\\belbert\\.${ns}\\b`).test(text) && !used.has(perm)) used.set(perm, `${rel} (elbert.${ns})`);
+    }
+    for (const [hook, perm] of Object.entries(HOOK_PERMISSIONS)) {
+      if (new RegExp(`\\b${hook}\\s*\\(`).test(text) && !used.has(perm)) used.set(perm, `${rel} (${hook})`);
     }
     for (const match of text.matchAll(/\bicon(?:\s*=\s*|\s*:\s*)(?:\{\s*)?['"]([a-zA-Z0-9-]+)['"]/g)) {
       const name = match[1] as string;

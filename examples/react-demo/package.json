@@ -1,0 +1,19 @@
+{
+  "name": "@evolvedmesh/elbert-example-react-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "elbert-plugin build",
+    "dev": "elbert-plugin dev",
+    "pack": "elbert-plugin pack",
+    "check": "tsc -p ."
+  },
+  "dependencies": {
+    "@evolvedmesh/elbert-plugin-sdk": "workspace:*",
+    "@evolvedmesh/elbert-react": "workspace:*",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0"
+  }
+}

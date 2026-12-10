@@ -4,10 +4,14 @@ A theme changes how Elbert looks: colours, fonts, every corner, how individual c
 the words on screen, and an optional animated background.
 It can also change how Elbert is **arranged**: what Home shows and in what order, and what the sidebar
 and phone dock hold (see [Layouts](#layouts-arranging-the-pages)).
-It is a package like any plugin, with one difference that matters: **it contains no code.** A theme is
+It is a package like any plugin, with one difference that matters: **it is data.** A theme is
 `elbert-plugin.json` plus a `theme.json` of values and, for a background, a JSON tree of
-components. Elbert never starts an engine for it, and it cannot ask for permissions - so it can
-change the look and nothing else. Installing one shows exactly that in the review.
+components. Elbert starts no engine for it and it asks for no permissions, so it can change the look
+and nothing else. Installing one shows exactly that in the review.
+
+The one exception is the full-screen player: a theme that redraws it may bring a script (`"entry"` in
+the manifest, and the permissions that script asks for) for pages of its own, which runs only while
+the theme is in use. That is [Player themes](player-themes.md); everything on this page is data.
 
 ## Quick start
 
@@ -52,8 +56,8 @@ A theme can work on Elbert in two ways, and can use either or both:
 
 Before layouts, a theme could only restyle Elbert's pages as they were. It couldn't move, add or
 remove anything. Now the arrangement is data too: you can lay Home out by dragging in Elbert itself,
-press **Export**, and paste the file into `layouts`. Either way it's still data, so a theme still
-runs no code and asks for no permissions.
+press **Export**, and paste the file into `layouts`. Either way it's still data: layouts need no code
+and no permissions.
 
 A user who customises a part (say, Home) keeps their version of that part. The rest of your
 layout still applies, and so does all your styling.

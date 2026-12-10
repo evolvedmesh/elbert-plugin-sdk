@@ -1,12 +1,43 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!**/dist", "!**/node_modules", "!schemas"] },
-  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
-  "javascript": { "formatter": { "quoteStyle": "single" } },
-  "json": { "formatter": { "lineWidth": 100 } },
-  "linter": { "enabled": true, "rules": { "preset": "recommended", "a11y": "off" } },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["**", "!**/dist", "!**/node_modules", "!schemas", "!**/*.md"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 160
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "json": {
+    "formatter": {
+      "lineWidth": 100
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "a11y": "off"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
   "overrides": [
     {
       "includes": ["types/**"],
@@ -17,6 +48,17 @@
             "noConfusingVoidType": "off"
           }
         }
+      }
+    },
+    {
+      "includes": [
+        "react/**",
+        "examples/react-demo/**",
+        "examples/mui-demo/**",
+        "examples/theme-nebula/**"
+      ],
+      "formatter": {
+        "lineWidth": 120
       }
     }
   ]

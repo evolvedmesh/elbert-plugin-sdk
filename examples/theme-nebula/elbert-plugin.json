@@ -1,0 +1,12 @@
+{
+  "type": "theme",
+  "id": "com.example.theme-nebula",
+  "name": "Nebula",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "description": "A sample player theme: a nebula shader that breathes with the music, its own wide and phone players, and a TV player drawn by its script.",
+  "author": "Elbert plugin SDK sample",
+  "icon": "sparkles",
+  "theme": "theme.json",
+  "entry": "plugin.js"
+}

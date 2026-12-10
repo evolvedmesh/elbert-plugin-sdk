@@ -189,4 +189,52 @@ export interface ThemeFile {
    * Elbert's own.
    */
   layouts?: ThemeLayouts;
+  /** The full-screen player, as the theme draws it (`docs/player-themes.md`). */
+  player?: ThemePlayer;
+}
+
+/** What is drawn behind a player. */
+export type ThemePlayerBackground =
+  | {
+      type: 'aurora';
+      /** The cover's accents (Elbert's own) or the theme's primary, secondary and tertiary. */
+      colors?: 'cover' | 'theme';
+      /** 0.1 - 4. */
+      speed?: number;
+      /** 0 - 2: how strongly it follows the music. */
+      intensity?: number;
+      grain?: boolean;
+      dim?: number;
+    }
+  | {
+      type: 'shader';
+      /** A `.wgsl` file in the theme. */
+      shader: string;
+      /** Up to 16 numbers, `elbert.params` in the shader. */
+      params?: number[];
+      /** 0.25 - 1: the share of the screen's resolution it draws at. */
+      scale?: number;
+      /** The previous frame is readable (`previous`). */
+      feedback?: boolean;
+      dim?: number;
+    }
+  | { type: 'tree'; tree: string; dim?: number }
+  | { type: 'none'; color?: ThemeColor };
+
+/** One player: a tree from the theme's files or a page of its script, and its own background. */
+export type ThemePlayerLayout = {
+  tree?: string;
+  page?: string;
+  background?: ThemePlayerBackground;
+};
+
+export interface ThemePlayer {
+  /** Behind every player that doesn't set its own. */
+  background?: ThemePlayerBackground;
+  /** Whether the cover recolours the player; the user's setting when absent. */
+  artworkColors?: boolean;
+  /** A tree path is short for `{ tree }`. Elbert's own player where absent. */
+  wide?: string | ThemePlayerLayout;
+  phone?: string | ThemePlayerLayout;
+  tv?: string | ThemePlayerLayout;
 }

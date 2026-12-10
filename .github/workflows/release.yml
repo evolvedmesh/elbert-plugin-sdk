@@ -18,9 +18,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # Typecheck (tsc over the CLI and the sample), Biome lint + format check,
-      # and a build of the sample with the CLI itself.
+      # Typecheck (tsc over the CLI, the create script and every sample), Biome, the schemas, the docs'
+      # snippets, every sample built with the CLI itself, the tests, and the React package's own checks.
       - run: bun run check
+      # A new author's first session, every way the docs give: create.ts piped into Bun (from this
+      # checkout), init from the packed release tarball, --react, --theme and --update.
+      - run: bun run try-init
 
   release:
     needs: check

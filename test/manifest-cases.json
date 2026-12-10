@@ -299,7 +299,7 @@
     "error": "\"type\" must be \"plugin\" or \"theme\""
   },
   {
-    "name": "a theme with an entry",
+    "name": "a theme with a script",
     "manifest": {
       "type": "theme",
       "id": "com.example.p",
@@ -307,9 +307,36 @@
       "version": "1.0.0",
       "apiVersion": 2,
       "theme": "theme.json",
-      "entry": "plugin.js"
+      "entry": "plugin.js",
+      "permissions": ["player"]
+    }
+  },
+  {
+    "name": "a theme script outside the package",
+    "manifest": {
+      "type": "theme",
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "theme": "theme.json",
+      "entry": "../plugin.js"
     },
-    "error": "a theme cannot have \"entry\""
+    "error": "must stay inside the plugin"
+  },
+  {
+    "name": "a theme with Android runtime packs",
+    "manifest": {
+      "type": "theme",
+      "id": "com.example.p",
+      "name": "x",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "theme": "theme.json",
+      "entry": "plugin.js",
+      "android": { "runtimePackages": ["com.example.pack"] }
+    },
+    "error": "a theme cannot have \"android\""
   },
   {
     "name": "a theme that asks for permissions",
@@ -322,7 +349,7 @@
       "theme": "theme.json",
       "permissions": ["network"]
     },
-    "error": "a theme cannot ask for permissions"
+    "error": "a theme asks for permissions only for its script"
   },
   {
     "name": "a theme key on a plugin",

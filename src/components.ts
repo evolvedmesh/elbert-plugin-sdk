@@ -19,7 +19,12 @@ function host<P>(name: string): HostComponent<P> {
 
 type Handler<A extends unknown[] = []> = (...args: A) => unknown;
 type WithChildren = { children?: Child };
-type Key = { key?: string | number };
+type Key = {
+  key?: string | number;
+  /** Inside a theme's player: shown only while this binding path is true (`when`) or false (`unless`). */
+  when?: string;
+  unless?: string;
+};
 
 /** Material colour roles (`Theme.of(context).colorScheme.*`). */
 export type SchemeRole =
@@ -149,7 +154,17 @@ export const Text = host<
   } & Key
 >('Text');
 
-export const Icon = host<{ name: IconName; size?: number; color?: SchemeRole } & Key>('Icon');
+export const Icon = host<
+  {
+    name?: IconName;
+    /** An `.svg` of the plugin's own (`assets/play.svg`), drawn in `color` instead of a Lucide icon. */
+    src?: string;
+    size?: number;
+    color?: SchemeRole | Color;
+    /** What a screen reader calls it; without one it is decoration. */
+    label?: string;
+  } & Key
+>('Icon');
 
 // ---- Buttons --------------------------------------------------------------
 
@@ -846,6 +861,295 @@ export const Slider = host<
     onChange?: Handler<[value: number]>;
   } & Key
 >('Slider');
+
+// ---- Free layout and the full-screen player (themes) ---------------------------
+
+/**
+ * A value read from what is playing, filled in each time the player redraws: `bind('track.title')`, in
+ * any prop or as a child. Only inside a theme's player (`docs/player-themes.md` lists the paths). It is
+ * typed as the value it stands for, so it fits any prop of that type.
+ */
+export function bind<T = string>(path: string, fallback?: T): T {
+  return (fallback === undefined ? { $bind: path } : { $bind: path, default: fallback }) as unknown as T;
+}
+
+/** `fmt('{track.artist} · {track.album}')`: text with binding paths in braces (`{{` and `}}` are braces). */
+export function fmt(template: string): string {
+  return { $fmt: template } as unknown as string;
+}
+
+/**
+ * A binding turned into another value: `map` looks the value up by its text (`true`/`false` for a flag,
+ * `"*"` for anything else), then `scale` multiplies a number. `bindAs('player.playing', { map: { true:
+ * 'pause', false: 'play' } })` names an icon; `bindAs('player.progress', { scale: 100 })` is a percentage.
+ */
+export function bindAs<T = string>(path: string, options: { map?: Record<string, unknown>; scale?: number; fallback?: T }): T {
+  const { fallback, ...rest } = options;
+  return { $bind: path, ...rest, ...(fallback === undefined ? {} : { default: fallback }) } as unknown as T;
+}
+
+/** `choose('player.playing', 'pause', 'play')`: one value while the path is true, the other while it isn't. */
+export function choose<T>(path: string, then: T, otherwise?: T): T {
+  return { $if: path, then, else: otherwise } as unknown as T;
+}
+
+/**
+ * One of the player's actions in place of a handler, inside a theme's player: `onPress={action('next')}`,
+ * `onPress={action('seekBy', -10)}`, `onPress={action('jump', bind('item.position'))}`. With no `value`,
+ * the action takes what the component hands its handler (a `Scrub`'s or a `Slider`'s value). It runs in
+ * Elbert, so it needs no script and no permission.
+ */
+export function action<A extends unknown[] = []>(name: PlayerActionName, value?: unknown): Handler<A> {
+  return (value === undefined ? { $action: name } : { $action: name, value }) as unknown as Handler<A>;
+}
+
+/** A share of the room its row or column has left. */
+type Grow = { flex?: number };
+
+/** A colour: a role, or `#rrggbb` / `#aarrggbb` inside a theme's player. */
+export type Color = SchemeRole | `#${string}`;
+
+/** A box for laying out anything: sizes, flex, padding, a fill or gradient, a border, a shadow. */
+export const Box = host<
+  {
+    direction?: 'row' | 'column';
+    /** A number of dp, or `fill` (the parent's size) or `fit` (the content's). */
+    width?: number | 'fill' | 'fit';
+    height?: number | 'fill' | 'fit';
+    minWidth?: number;
+    maxWidth?: number;
+    minHeight?: number;
+    maxHeight?: number;
+    aspectRatio?: number;
+    flex?: number;
+    gap?: number;
+    padding?: Insets;
+    align?: 'start' | 'center' | 'end' | 'stretch';
+    justify?: 'start' | 'center' | 'end' | 'between' | 'around';
+    radius?: number;
+    background?: Color;
+    gradient?: { from: Color; to: Color; angle?: number };
+    borderWidth?: number;
+    borderColor?: Color;
+    /** Elevation, in dp. */
+    shadow?: number;
+    opacity?: number;
+    clip?: boolean;
+    position?: 'relative' | 'absolute';
+    top?: number;
+    left?: number;
+    right?: number;
+    bottom?: number;
+    /** A share of the parent's width or height, 0-1: a progress bar's fill, a band's height. */
+    widthFraction?: number;
+    heightFraction?: number;
+    /** With `position: 'absolute'`: where across the parent, 0-1 (a thumb at the progress). */
+    leftFraction?: number;
+    topFraction?: number;
+    /** Room outside the box, in dp; may be negative (`[0, 0, 0, -6]` centres a 12 dp thumb on its point). */
+    margin?: Insets;
+  } & WithChildren &
+    Key
+>('Box');
+
+type BoxProps = Parameters<typeof Box>[0];
+
+/**
+ * A box that does something when pressed: a click, Enter or Space, OK on a remote. It draws only what its
+ * children and its `Box` props draw. `label` is what a screen reader says; `toggled`/`selected` are its state.
+ */
+export const Pressable = host<
+  BoxProps & {
+    label: string;
+    onPress?: Handler;
+    tooltip?: string;
+    toggled?: boolean;
+    selected?: boolean;
+    disabled?: boolean;
+  }
+>('Pressable');
+
+/**
+ * A slider drawn by its children (laid out as a `Box`). A press or drag across it, the arrow keys, a remote's
+ * Left/Right and a screen reader's adjust set a value from 0 to 1. Inside a theme's player, `action: 'seek'`
+ * moves the track (bindings show where it is being dragged to: `player.progress`, `ui.seeking`) and `'volume'`
+ * the volume; elsewhere `onChange`/`onChangeEnd` get the value.
+ */
+export const Scrub = host<
+  BoxProps & {
+    action?: 'seek' | 'volume';
+    /** 0-1; the position or the volume by default with an `action`. */
+    value?: number;
+    onChange?: Handler<[value: number]>;
+    onChangeEnd?: Handler<[value: number]>;
+    axis?: 'horizontal' | 'vertical';
+    /** What a screen reader calls it ("Seek" and "Volume" by default with an `action`). */
+    label?: string;
+    /** What a screen reader says the value is. */
+    valueText?: string;
+    /** How far an arrow key moves it, 0-1 (0.05). */
+    step?: number;
+  }
+>('Scrub');
+
+/**
+ * Its children once for every item of a list, inside a theme's player: `items` is a binding path
+ * (`queue.upcoming`, `lyrics.lines`, `music.bands`) or an array. Inside, `item`, `item.<field>` and `index`
+ * name the one being drawn. `offset`/`limit` cut the list; `around` (a path holding an index, such as
+ * `lyrics.index`) with `before`/`after` keeps the items near it.
+ */
+export const Each = host<
+  {
+    items: string | unknown[];
+    offset?: number;
+    limit?: number;
+    around?: string;
+    before?: number;
+    after?: number;
+  } & WithChildren &
+    Key
+>('Each');
+
+/** The cover of the track playing, a square as large as fits its box unless `size` says. */
+export const PlayerCover = host<{ size?: number; radius?: number; fit?: 'cover' | 'contain'; shadow?: boolean; decodeSize?: number } & Grow & Key>(
+  'PlayerCover',
+);
+
+/** What the player can be asked to do (`PlayerButton`'s `action`, or `action(name, value)` as a handler). */
+export type PlayerActionName =
+  | 'playPause'
+  | 'play'
+  | 'pause'
+  | 'previous'
+  | 'next'
+  | 'shuffle'
+  | 'repeat'
+  | 'favourite'
+  | 'queue'
+  | 'lyrics'
+  | 'live'
+  | 'close'
+  | 'options'
+  | 'more'
+  | 'artist'
+  | 'album'
+  | 'seek'
+  | 'seekTo'
+  | 'seekBy'
+  | 'volume'
+  | 'volumeBy'
+  | 'mute'
+  | 'jump';
+
+export type PlayerAction = PlayerActionName;
+
+/**
+ * A player control. With children it is a pressable box the theme draws itself; without, an icon button
+ * (`playPause` with no `variant` is Elbert's own morphing play button).
+ */
+export const PlayerButton = host<
+  {
+    action: PlayerAction;
+    /** The action's value: `seekBy`'s seconds, `jump`'s queue position, `seek`'s 0-1. */
+    value?: number;
+    variant?: 'filled' | 'tonal' | 'outlined' | 'standard' | 'plain';
+    icon?: IconName;
+    /** The screen reader's name and the tooltip; the action's own by default. */
+    label?: string;
+    size?: number;
+    iconSize?: number;
+    color?: Color;
+    background?: Color;
+    radius?: number;
+    padding?: Insets;
+  } & Grow &
+    WithChildren &
+    Key
+>('PlayerButton');
+
+export const PlayerSeekBar = host<
+  {
+    variant?: 'slider' | 'line';
+    thumb?: boolean;
+    thickness?: number;
+    color?: Color;
+    trackColor?: Color;
+    times?: 'below' | 'sides' | 'none';
+    timeRole?: TextRole;
+    timeSize?: number;
+    timeColor?: Color;
+  } & Grow &
+    Key
+>('PlayerSeekBar');
+
+/** The volume: Elbert's button with its popup, or a slider. */
+export const PlayerVolume = host<{ variant?: 'button' | 'slider'; color?: Color; trackColor?: Color } & Grow & Key>('PlayerVolume');
+
+/** Where the sound goes and whether it is lossless. */
+export const PlayerBadges = host<{ align?: 'start' | 'center' | 'end' } & Grow & Key>('PlayerBadges');
+
+/** Elbert's synced lyrics (word by word where they have words), styled by the theme. */
+export const PlayerLyrics = host<
+  {
+    header?: boolean;
+    mode?: 'auto' | 'live' | 'plain';
+    align?: 'left' | 'center' | 'right';
+    role?: TextRole;
+    size?: number;
+    weight?: Weight;
+    activeWeight?: Weight;
+    lineHeight?: number;
+    spacing?: number;
+    anchor?: number;
+    activeScale?: number;
+    activeColor?: Color;
+    inactiveColor?: Color;
+    sungColor?: Color;
+    unsungColor?: Color;
+    dimming?: number;
+    edgeFade?: boolean;
+    padding?: Insets;
+    emptyText?: string;
+  } & Grow &
+    Key
+>('PlayerLyrics');
+
+/** The queue, as the player shows it (reorder, remove, play from here). */
+export const PlayerQueue = host<Grow & Key>('PlayerQueue');
+
+/** Listen together and Play on (when the device can). */
+export const PlayerExtras = host<Grow & Key>('PlayerExtras');
+
+/** The music's spectrum, drawn as the theme asks. Stands still under reduced motion. */
+export const Visualizer = host<
+  {
+    kind?: 'bars' | 'mirror' | 'wave' | 'dots';
+    /** How many bars (4-16). */
+    bands?: number;
+    color?: Color;
+    peakColor?: Color;
+    gap?: number;
+    radius?: number;
+    /** 0 follows at once, towards 1 slower. */
+    smoothing?: number;
+    height?: number;
+    label?: string;
+  } & Grow &
+    Key
+>('Visualizer');
+
+/** A shader of the theme's (a `.wgsl` file in its package) in a box of its own. */
+export const Shader = host<
+  {
+    shader: string;
+    params?: number[];
+    scale?: number;
+    feedback?: boolean;
+    height?: number;
+    radius?: number;
+  } & Grow &
+    Key
+>('Shader');
 
 // ---- Feedback -------------------------------------------------------------
 

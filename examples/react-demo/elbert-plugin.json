@@ -1,0 +1,11 @@
+{
+  "id": "com.example.react-demo",
+  "name": "React demo",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "description": "A page written in React and CSS: its own controls for the player, a form, a grid and animations.",
+  "author": "Elbert",
+  "icon": "atom",
+  "entry": "plugin.js",
+  "permissions": ["player"]
+}

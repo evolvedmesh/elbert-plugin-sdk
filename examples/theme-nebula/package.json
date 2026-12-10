@@ -1,0 +1,13 @@
+{
+  "name": "@elbert/theme-nebula",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "elbert-plugin build",
+    "pack": "elbert-plugin pack",
+    "check": "tsc -p ."
+  },
+  "dependencies": {
+    "@evolvedmesh/elbert-plugin-sdk": "workspace:*"
+  }
+}

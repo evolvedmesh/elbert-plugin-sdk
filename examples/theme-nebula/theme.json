@@ -1,0 +1,21 @@
+{
+  "seed": "#7C5CFF",
+  "palette": { "style": "vivid" },
+  "shapes": { "buttons": "pill" },
+  "player": {
+    "artworkColors": true,
+    "background": {
+      "type": "shader",
+      "shader": "player/nebula.wgsl",
+      "params": [1.0, 1.0],
+      "scale": 0.5,
+      "dim": 0.1
+    },
+    "wide": "player/wide.json",
+    "phone": "player/phone.json",
+    "tv": {
+      "page": "player",
+      "background": { "type": "aurora", "colors": "cover", "speed": 0.6, "intensity": 1.4 }
+    }
+  }
+}
