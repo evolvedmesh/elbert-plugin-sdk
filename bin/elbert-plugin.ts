@@ -2,7 +2,7 @@
 /**
  * elbert-plugin: builds, checks, packs and live-develops Elbert plugins (API 2).
  *
- *   init    [dir] [--theme] [--id com.example.x] [--name "X"]   scaffold a project
+ *   init    [dir] [--theme] [--react] [--id com.example.x] [--name "X"]   scaffold a project
  *   build   bundle src/index.tsx (or .ts) into dist/plugin.js, copy the
  *           manifest and assets/ (a theme: its files, nothing to bundle)
  *   dev     build, then rebuild on every change; serve it to Elbert
@@ -18,12 +18,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { zipSync } from 'fflate';
+import { bundle } from './bundle';
 import { dev as devLoop } from './dev';
 import { init as scaffold } from './init';
 import { lintSource, type Manifest, SEMVER, validateManifest } from './manifest';
 import { themeFiles, validateTheme } from './theme';
 
 type Flags = { _: string[]; [flag: string]: string | boolean | string[] };
+
+/** Flags that never take a value: `init --react my-plugin` names the folder. */
+const SWITCHES = new Set(['react', 'force', 'minify', 'no-lan']);
 
 const [, , command, ...rest] = process.argv;
 const flags = parseFlags(rest);
@@ -45,7 +49,7 @@ function parseFlags(args: string[]): Flags {
     const a = args[i] as string;
     if (a.startsWith('--')) {
       const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) out[a.slice(2)] = true;
+      if (next === undefined || next.startsWith('--') || SWITCHES.has(a.slice(2))) out[a.slice(2)] = true;
       else {
         out[a.slice(2)] = next;
         i++;
@@ -71,6 +75,7 @@ function help() {
   version  Set the manifest's version (used by release tooling)
 
 init:    [dir]  (default: here)   --theme   --id <com.example.x>   --name <Name>
+         --react  pages in React and CSS (@evolvedmesh/elbert-react) in place of the SDK's JSX
          --force  scaffold into a non-empty folder (never overwrites a file)
 Options: --entry <file> (default src/index.tsx, then src/index.ts)
          --out <dir> (default dist)   --minify   --to <dir> (pack)
@@ -87,6 +92,7 @@ function init() {
     id: typeof flags.id === 'string' ? flags.id : undefined,
     name: typeof flags.name === 'string' ? flags.name : undefined,
     sdk: typeof flags.sdk === 'string' ? flags.sdk : undefined,
+    react: Boolean(flags.react),
     force: Boolean(flags.force),
   });
   const here = path.relative(process.cwd(), result.dir);
@@ -162,37 +168,31 @@ async function build(): Promise<Manifest> {
   fs.writeFileSync(path.join(out, 'elbert-plugin.json'), `${JSON.stringify(m, null, 2)}\n`);
   const assets = path.join(root, 'assets');
   if (fs.existsSync(assets)) fs.cpSync(assets, path.join(out, 'assets'), { recursive: true });
+  // A theme is its files (theme.json, its trees, shaders, fonts and images), and a script when it has one.
   for (const file of themeFiles(root, m)) {
     fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(out, file));
   }
-  // A theme has no code to bundle.
-  if (m.type === 'theme') {
+  if (m.type === 'theme' && typeof m.entry !== 'string') {
     console.log(`✓ built ${path.relative(root, out) || '.'}/`);
     return m;
   }
 
-  const result = await Bun.build({
+  const result = await bundle({
     root,
-    entrypoints: [path.resolve(root, entryPoint())],
-    format: 'iife',
-    target: 'browser',
+    entry: entryPoint(),
+    out: m.entry,
     minify: Boolean(flags.minify),
-    // The production JSX runtime: no per-element source positions in the shipped bundle.
-    define: { 'process.env.NODE_ENV': '"production"' },
-    sourcemap: 'external',
-    // Report failures in result.logs rather than throwing.
-    throw: false,
+    mode: 'production',
   });
   for (const log of result.logs) console.error(log);
-  if (!result.success) throw new Error('The build failed.');
-  const code = result.outputs.find((o) => o.kind === 'entry-point');
-  const map = result.outputs.find((o) => o.kind === 'sourcemap');
-  if (!code) throw new Error('The build produced no script.');
-  const target = path.join(out, m.entry);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  await Bun.write(target, code);
-  if (map) await Bun.write(`${target}.map`, map);
+  if (!result.ok) throw new Error('The build failed.');
+  if (!result.files.has(m.entry)) throw new Error('The build produced no script.');
+  for (const [rel, bytes] of result.files) {
+    const target = path.join(out, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    await Bun.write(target, bytes);
+  }
   console.log(`✓ built ${path.relative(root, out) || '.'}/`);
   return m;
 }
@@ -203,7 +203,7 @@ function dev() {
   return devLoop({
     root,
     outDir: outDir(),
-    entry: readManifest().type === 'theme' ? '' : entryPoint(),
+    entry: typeof readManifest().entry === 'string' ? entryPoint() : '',
     check,
     readManifest,
     port,

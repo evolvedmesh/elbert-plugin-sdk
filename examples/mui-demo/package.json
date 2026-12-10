@@ -1,0 +1,24 @@
+{
+  "name": "@evolvedmesh/elbert-example-mui-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "elbert-plugin build",
+    "dev": "elbert-plugin dev",
+    "pack": "elbert-plugin pack",
+    "check": "tsc -p ."
+  },
+  "dependencies": {
+    "@evolvedmesh/elbert-plugin-sdk": "workspace:*",
+    "@evolvedmesh/elbert-react": "workspace:*",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^9.6.0",
+    "@mui/material": "^9.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0"
+  }
+}

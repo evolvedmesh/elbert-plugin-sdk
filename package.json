@@ -24,6 +24,12 @@
     "docs",
     "README.md"
   ],
+  "workspaces": [
+    "react",
+    "examples/react-demo",
+    "examples/mui-demo",
+    "examples/theme-nebula"
+  ],
   "engines": {
     "bun": ">=1.3"
   },
@@ -37,26 +43,26 @@
     "music"
   ],
   "scripts": {
-    "typecheck": "tsc -p . && tsc -p examples/radio-browser && tsc -p examples/gallery",
+    "typecheck": "tsc -p . && tsc -p examples/radio-browser && tsc -p examples/gallery && tsc -p examples/react-demo && tsc -p examples/mui-demo && tsc -p examples/theme-nebula",
     "lint": "biome check .",
     "format": "biome format --write .",
     "fix": "biome check --write .",
-    "test": "bun test",
-    "check": "bun run typecheck && bun run lint && bun scripts/gen-schemas.ts --check && bun run docs:check && bun run example:build && bun run gallery:build && bun run theme:build && bun test",
-    "example:build": "cd examples/radio-browser && bun ../../bin/elbert-plugin.ts build",
+    "test": "bun test ./test",
+    "check": "bun run typecheck && bun run lint && bun scripts/gen-schemas.ts --check && bun run docs:check && bun run examples:build && bun test ./test && bun run --cwd react check",
     "example:pack": "cd examples/radio-browser && bun ../../bin/elbert-plugin.ts pack --to ../../dist",
-    "gallery:build": "cd examples/gallery && bun ../../bin/elbert-plugin.ts build",
     "schemas": "bun scripts/gen-schemas.ts",
     "icons": "bun scripts/gen-lucide-names.ts",
     "docs:check": "bun scripts/check-docs.ts",
-    "theme:build": "cd examples/dusk-theme && bun ../../bin/elbert-plugin.ts build",
-    "theme:pack": "cd examples/dusk-theme && bun ../../bin/elbert-plugin.ts pack --to ../../dist"
+    "theme:pack": "cd examples/dusk-theme && bun ../../bin/elbert-plugin.ts pack --to ../../dist",
+    "examples:build": "bun scripts/build-examples.ts",
+    "try-init": "bun scripts/try-init.ts",
+    "release:pack": "bun scripts/pack-release.ts"
   },
   "dependencies": {
     "fflate": "^0.8.3"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.14",
+    "@biomejs/biome": "^2.6.9",
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^10.0.1",
     "@types/bun": "latest",

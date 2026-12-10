@@ -1,0 +1,55 @@
+{
+  "t": "Column",
+  "p": { "padding": [12, 24, 24, 24], "gap": 16 },
+  "c": [
+    {
+      "t": "Row",
+      "p": { "align": "center" },
+      "c": [
+        { "t": "PlayerButton", "p": { "action": "close", "variant": "standard" } },
+        { "t": "Spacer", "p": { "flex": 1 } },
+        {
+          "t": "Text",
+          "p": { "role": "labelLarge", "color": "onSurfaceVariant" },
+          "c": [{ "t": "#text", "p": { "v": { "$fmt": "{queue.index} of {queue.length}" } } }]
+        },
+        { "t": "Spacer", "p": { "flex": 1 } },
+        { "t": "PlayerButton", "p": { "action": "more", "variant": "standard" } }
+      ]
+    },
+    {
+      "t": "Box",
+      "p": { "flex": 1, "align": "center", "justify": "center", "unless": "ui.queue" },
+      "c": [
+        { "t": "PlayerCover", "p": { "radius": 24, "shadow": true, "unless": "ui.lyrics" } },
+        {
+          "t": "PlayerLyrics",
+          "p": { "when": "ui.lyrics", "header": false, "size": 22, "spacing": 56 }
+        }
+      ]
+    },
+    { "t": "Box", "p": { "flex": 1, "when": "ui.queue" }, "c": [{ "t": "PlayerQueue" }] },
+    {
+      "t": "Text",
+      "p": { "role": "titleLarge", "weight": 700, "maxLines": 1 },
+      "c": [{ "t": "#text", "p": { "v": { "$bind": "track.title", "default": "Nothing playing" } } }]
+    },
+    {
+      "t": "Text",
+      "p": { "role": "bodyLarge", "color": "onSurfaceVariant", "maxLines": 1 },
+      "c": [{ "t": "#text", "p": { "v": { "$bind": "track.artist" } } }]
+    },
+    { "t": "PlayerSeekBar", "p": { "times": "below" } },
+    {
+      "t": "Row",
+      "p": { "justify": "between", "align": "center" },
+      "c": [
+        { "t": "PlayerButton", "p": { "action": "lyrics", "variant": "standard" } },
+        { "t": "PlayerButton", "p": { "action": "previous", "variant": "standard", "size": 56 } },
+        { "t": "PlayerButton", "p": { "action": "playPause", "size": 72 } },
+        { "t": "PlayerButton", "p": { "action": "next", "variant": "standard", "size": 56 } },
+        { "t": "PlayerButton", "p": { "action": "queue", "variant": "standard" } }
+      ]
+    }
+  ]
+}

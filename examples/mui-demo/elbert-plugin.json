@@ -1,0 +1,11 @@
+{
+  "id": "com.example.mui-demo",
+  "name": "MUI demo",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "description": "A page built with Material UI on React: buttons, switches, sliders, fields, menus, dialogs, tabs and more, controlling the player.",
+  "author": "Elbert",
+  "icon": "layout-dashboard",
+  "entry": "plugin.js",
+  "permissions": ["player"]
+}

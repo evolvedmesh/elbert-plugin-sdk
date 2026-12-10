@@ -1,0 +1,59 @@
+.card {
+  position: relative;
+  padding: 16px 40px 16px 16px;
+  border-radius: var(--elbert-radius-large);
+  background: var(--elbert-surface-container);
+  border-left: 4px solid var(--elbert-outline);
+  min-height: 72px;
+  transition: background-color 150ms;
+}
+
+.card:hover {
+  background: var(--elbert-surface-container-high);
+}
+
+.card p {
+  margin: 0;
+}
+
+.calm {
+  border-left-color: var(--elbert-secondary);
+}
+
+.happy {
+  border-left-color: var(--elbert-tertiary);
+}
+
+.loud {
+  border-left-color: var(--elbert-error);
+}
+
+.pin {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  background: var(--elbert-primary);
+  color: var(--elbert-on-primary);
+}
+
+.remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--elbert-on-surface-variant);
+  font-size: 1.125rem;
+}
+
+.remove:hover {
+  background: var(--elbert-surface-container-highest);
+  color: var(--elbert-error);
+}

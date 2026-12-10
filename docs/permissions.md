@@ -36,4 +36,6 @@ more is **stopped until the user grants the new ones** (an update shows them mar
   plugin starts is killed when the plugin stops.
 - A stream's `url` may contain credentials. Elbert keeps stream tracks only in the queue and never
   writes one to the library, listening history or disk.
-- A **theme** (`"type": "theme"`) runs no code and may ask for no permissions at all.
+- A **theme** (`"type": "theme"`) runs no code and may ask for no permissions, unless it has a script (`"entry"`,
+  see [player themes](player-themes.md#scripts)): then it asks for what its script uses, and the script runs only while
+  the theme is the one in use.

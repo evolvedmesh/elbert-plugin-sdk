@@ -1,0 +1,515 @@
+{
+  "t": "Column",
+  "p": {
+    "padding": 32,
+    "gap": 16
+  },
+  "c": [
+    {
+      "t": "Row",
+      "p": {
+        "gap": 8,
+        "align": "center"
+      },
+      "c": [
+        {
+          "t": "PlayerButton",
+          "p": {
+            "action": "close",
+            "variant": "standard"
+          }
+        },
+        {
+          "t": "Spacer",
+          "p": {
+            "size": 8
+          }
+        },
+        {
+          "t": "Each",
+          "p": {
+            "items": "queue.upcoming",
+            "limit": 1
+          },
+          "c": [
+            {
+              "t": "Pressable",
+              "p": {
+                "label": {
+                  "$fmt": "Play {item.title} next"
+                },
+                "onPress": {
+                  "$action": "jump",
+                  "value": {
+                    "$bind": "item.position"
+                  }
+                },
+                "direction": "row",
+                "gap": 8,
+                "align": "center",
+                "padding": [6, 14],
+                "radius": 16,
+                "background": "#14FFFFFF"
+              },
+              "c": [
+                {
+                  "t": "Icon",
+                  "p": {
+                    "name": "list-music",
+                    "size": 16,
+                    "color": "onSurfaceVariant"
+                  }
+                },
+                {
+                  "t": "Text",
+                  "p": {
+                    "role": "labelLarge",
+                    "color": "onSurfaceVariant",
+                    "maxLines": 1
+                  },
+                  "c": [
+                    {
+                      "t": "#text",
+                      "p": {
+                        "v": {
+                          "$fmt": "Up next: {item.title} · {item.artist}"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "t": "Spacer",
+          "p": {
+            "flex": 1
+          }
+        },
+        {
+          "t": "PlayerExtras"
+        },
+        {
+          "t": "PlayerButton",
+          "p": {
+            "action": "lyrics",
+            "variant": "standard",
+            "when": "lyrics.available"
+          }
+        },
+        {
+          "t": "PlayerButton",
+          "p": {
+            "action": "queue",
+            "variant": "standard"
+          }
+        },
+        {
+          "t": "PlayerButton",
+          "p": {
+            "action": "more",
+            "variant": "standard"
+          }
+        }
+      ]
+    },
+    {
+      "t": "Row",
+      "p": {
+        "flex": 1,
+        "gap": 48,
+        "align": "stretch"
+      },
+      "c": [
+        {
+          "t": "Column",
+          "p": {
+            "flex": 1,
+            "gap": 20,
+            "align": "center",
+            "justify": "center"
+          },
+          "c": [
+            {
+              "t": "Box",
+              "p": {
+                "maxWidth": 420,
+                "maxHeight": 420,
+                "aspectRatio": 1,
+                "flex": 1,
+                "unless": "ui.queue"
+              },
+              "c": [
+                {
+                  "t": "PlayerCover",
+                  "p": {
+                    "radius": 28,
+                    "shadow": true
+                  }
+                }
+              ]
+            },
+            {
+              "t": "Box",
+              "p": {
+                "flex": 1,
+                "maxWidth": 520,
+                "width": "fill",
+                "radius": 20,
+                "clip": true,
+                "when": "ui.queue",
+                "background": "#33000000"
+              },
+              "c": [
+                {
+                  "t": "PlayerQueue"
+                }
+              ]
+            },
+            {
+              "t": "Column",
+              "p": {
+                "gap": 4,
+                "align": "center"
+              },
+              "c": [
+                {
+                  "t": "Text",
+                  "p": {
+                    "role": "headlineSmall",
+                    "weight": 700,
+                    "align": "center",
+                    "maxLines": 1
+                  },
+                  "c": [
+                    {
+                      "t": "#text",
+                      "p": {
+                        "v": {
+                          "$bind": "track.title",
+                          "default": "Nothing playing"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "t": "Text",
+                  "p": {
+                    "role": "titleMedium",
+                    "color": "onSurfaceVariant",
+                    "align": "center",
+                    "maxLines": 1
+                  },
+                  "c": [
+                    {
+                      "t": "#text",
+                      "p": {
+                        "v": {
+                          "$fmt": "{track.artist} · {track.album}"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "Box",
+              "p": {
+                "direction": "row",
+                "height": 40,
+                "gap": 6,
+                "align": "center",
+                "width": "fill",
+                "maxWidth": 420
+              },
+              "c": [
+                {
+                  "t": "Each",
+                  "p": {
+                    "items": "music.bands"
+                  },
+                  "c": [
+                    {
+                      "t": "Box",
+                      "p": {
+                        "flex": 1,
+                        "height": 40,
+                        "justify": "center"
+                      },
+                      "c": [
+                        {
+                          "t": "Box",
+                          "p": {
+                            "heightFraction": {
+                              "$bind": "item"
+                            },
+                            "minHeight": 4,
+                            "radius": 3,
+                            "background": "primary"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "Box",
+              "p": {
+                "width": "fill",
+                "maxWidth": 520,
+                "gap": 6
+              },
+              "c": [
+                {
+                  "t": "Scrub",
+                  "p": {
+                    "action": "seek",
+                    "height": 28,
+                    "justify": "center",
+                    "radius": 14
+                  },
+                  "c": [
+                    {
+                      "t": "Box",
+                      "p": {
+                        "height": 6,
+                        "radius": 3,
+                        "background": "#2EFFFFFF"
+                      },
+                      "c": [
+                        {
+                          "t": "Box",
+                          "p": {
+                            "widthFraction": {
+                              "$bind": "player.progress"
+                            },
+                            "height": 6,
+                            "radius": 3,
+                            "gradient": {
+                              "from": "tertiary",
+                              "to": "primary",
+                              "angle": 90
+                            }
+                          }
+                        },
+                        {
+                          "t": "Box",
+                          "p": {
+                            "position": "absolute",
+                            "leftFraction": {
+                              "$bind": "player.progress"
+                            },
+                            "top": -5,
+                            "margin": [0, 0, 0, -8],
+                            "width": 16,
+                            "height": 16,
+                            "radius": 8,
+                            "background": "#FFFFFF",
+                            "shadow": 4
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "t": "Row",
+                  "p": {
+                    "justify": "between"
+                  },
+                  "c": [
+                    {
+                      "t": "Text",
+                      "p": {
+                        "role": "labelMedium",
+                        "color": "onSurfaceVariant"
+                      },
+                      "c": [
+                        {
+                          "t": "#text",
+                          "p": {
+                            "v": {
+                              "$bind": "player.position"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "t": "Text",
+                      "p": {
+                        "role": "labelMedium",
+                        "color": "onSurfaceVariant"
+                      },
+                      "c": [
+                        {
+                          "t": "#text",
+                          "p": {
+                            "v": {
+                              "$bind": "player.remaining"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "Row",
+              "p": {
+                "gap": 16,
+                "align": "center"
+              },
+              "c": [
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "shuffle",
+                    "variant": "standard"
+                  }
+                },
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "seekBy",
+                    "value": -10,
+                    "variant": "standard"
+                  }
+                },
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "previous",
+                    "variant": "tonal",
+                    "size": 56
+                  }
+                },
+                {
+                  "t": "Pressable",
+                  "p": {
+                    "label": {
+                      "$if": "player.playing",
+                      "then": "Pause",
+                      "else": "Play"
+                    },
+                    "onPress": {
+                      "$action": "playPause"
+                    },
+                    "width": 80,
+                    "height": 80,
+                    "radius": 40,
+                    "align": "center",
+                    "justify": "center",
+                    "shadow": 6,
+                    "gradient": {
+                      "from": "primary",
+                      "to": "tertiary",
+                      "angle": 135
+                    }
+                  },
+                  "c": [
+                    {
+                      "t": "Icon",
+                      "p": {
+                        "src": {
+                          "$if": "player.playing",
+                          "then": "player/pause.svg",
+                          "else": "player/play.svg"
+                        },
+                        "size": 34,
+                        "color": "onPrimary"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "next",
+                    "variant": "tonal",
+                    "size": 56
+                  }
+                },
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "seekBy",
+                    "value": 10,
+                    "variant": "standard"
+                  }
+                },
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "repeat",
+                    "variant": "standard"
+                  }
+                }
+              ]
+            },
+            {
+              "t": "Row",
+              "p": {
+                "gap": 12,
+                "align": "center"
+              },
+              "c": [
+                {
+                  "t": "PlayerVolume"
+                },
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "favourite",
+                    "variant": "standard"
+                  }
+                },
+                {
+                  "t": "PlayerButton",
+                  "p": {
+                    "action": "options",
+                    "variant": "standard"
+                  }
+                }
+              ]
+            },
+            {
+              "t": "PlayerBadges"
+            }
+          ]
+        },
+        {
+          "t": "Box",
+          "p": {
+            "flex": 1,
+            "height": "fill",
+            "when": "lyrics.available",
+            "unless": "ui.queue"
+          },
+          "c": [
+            {
+              "t": "PlayerLyrics",
+              "p": {
+                "when": "ui.lyrics",
+                "header": false,
+                "align": "left",
+                "anchor": 0.4,
+                "activeColor": "#FFFFFF",
+                "inactiveColor": "onSurfaceVariant",
+                "dimming": 1.4
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

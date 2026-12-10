@@ -114,12 +114,28 @@ export function readTheme(root: string, m: Json): Json | undefined {
   }
 }
 
-/** Every file of a theme beyond the manifest and assets: theme.json, fonts and the background. */
+/** What a theme's package leaves out: its sources, the vendored SDK and the tooling's files (`assets/` is copied apart). */
+const NOT_THEME = new Set(['src', 'node_modules', 'dist', 'vendor', 'assets', 'package.json', 'tsconfig.json', 'bun.lock', 'elbert-plugin.json']);
+/** The project's own papers at its root: a README, a licence, a changelog. */
+const PAPERS = /^(readme|license|licence|changelog|contributing)(\..*)?$|\.(md|txt)$/i;
+
+/**
+ * Every file of a theme beyond the manifest and assets: theme.json, fonts, background and player trees, shaders and
+ * images, wherever they are in the project (Elbert checks every `.wgsl` in the package).
+ */
 export function themeFiles(root: string, m: Json): string[] {
   if (m.type !== 'theme' || typeof m.theme !== 'string') return [];
-  const theme = readTheme(root, m);
-  const tree = theme?.background?.tree;
-  return [m.theme, ...(theme ? fontFiles(theme) : []), ...(safe(tree) ? [tree] : [])];
+  const files: string[] = [];
+  const walk = (dir: string, rel: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || (!rel && (NOT_THEME.has(e.name) || e.name.endsWith('.elbx') || (e.isFile() && PAPERS.test(e.name))))) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir, e.name), r);
+      else if (e.isFile()) files.push(r);
+    }
+  };
+  walk(root, '');
+  return files.sort();
 }
 
 /** What is wrong with a background's component tree: unknown components and anything that implies code. */
@@ -270,9 +286,106 @@ export function validateTheme(root: string, m: Json): string[] {
     if (bg.dim !== undefined) inRange('background.dim', bg.dim, 0, 1);
   }
 
+  if (t.player !== undefined && t.player !== null) problems.push(...playerProblems(root, file, t.player, typeof m.entry === 'string'));
+
   // How the pages are arranged: the layout format, checked as Elbert checks it.
   if (t.layouts !== undefined) {
     for (const p of validateLayout(t.layouts)) bad(p.where === 'layout' ? 'layouts' : `layouts.${p.where}`, p.why);
+  }
+  return problems;
+}
+
+/** `theme.json`'s `player` (docs/player-themes.md), checked as Elbert reads it (`elbert-ui`'s `player_pack.rs`). */
+function playerProblems(root: string, file: string, player: unknown, hasScript: boolean): string[] {
+  const problems: string[] = [];
+  const bad = (where: string, why: string) => problems.push(`${file}: "${where}" ${why}`);
+  const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (!isObject(player)) return [`${file}: "player" must be an object`];
+  const known = (o: Json, at: string, keys: string[], what: string) => {
+    for (const k of Object.keys(o)) if (!keys.includes(k)) bad(`${at}.${k}`, `is not ${what} (use ${keys.join(', ')})`);
+  };
+  const fileIn = (at: string, v: unknown, ext: string) => {
+    if (typeof v !== 'string' || !v.trim().endsWith(ext)) return bad(at, `must name a ${ext} file in the theme`);
+    const f = v.trim();
+    if (!safe(f)) return bad(at, `path "${f}" must stay inside the theme`);
+    if (ext === '.json') problems.push(...treeProblems(root, f));
+    else if (!fs.existsSync(path.join(root, f))) bad(at, `${f} does not exist`);
+  };
+  const background = (v: unknown, at: string) => {
+    if (!isObject(v)) return bad(at, 'must be an object');
+    const fields: Record<string, string[]> = {
+      aurora: ['type', 'colors', 'speed', 'intensity', 'grain', 'dim'],
+      shader: ['type', 'shader', 'params', 'scale', 'feedback', 'dim'],
+      tree: ['type', 'tree', 'dim'],
+      none: ['type', 'color'],
+    };
+    const allowed = fields[v.type as string];
+    if (!allowed) return bad(`${at}.type`, 'must be aurora, shader, tree or none');
+    for (const k of Object.keys(v)) {
+      if (!allowed.includes(k)) bad(`${at}.${k}`, `does nothing for a ${v.type} background (it uses ${allowed.join(', ')})`);
+    }
+    const range = (key: string, lo: number, hi: number) => {
+      const n = v[key];
+      if (n !== undefined && n !== null && (typeof n !== 'number' || !Number.isFinite(n) || n < lo || n > hi)) {
+        bad(`${at}.${key}`, `must be a number from ${lo} to ${hi}`);
+      }
+    };
+    const flag = (key: string) => {
+      if (v[key] !== undefined && v[key] !== null && typeof v[key] !== 'boolean') bad(`${at}.${key}`, 'must be true or false');
+    };
+    range('dim', 0, 1);
+    if (v.type === 'aurora') {
+      if (v.colors !== undefined && v.colors !== null && v.colors !== 'cover' && v.colors !== 'theme') {
+        bad(`${at}.colors`, `must be cover or theme (got ${JSON.stringify(v.colors)})`);
+      }
+      range('speed', 0.1, 4);
+      range('intensity', 0, 2);
+      flag('grain');
+    } else if (v.type === 'shader') {
+      fileIn(`${at}.shader`, v.shader, '.wgsl');
+      const params = v.params;
+      if (params !== undefined && params !== null) {
+        if (!Array.isArray(params) || params.length > 16) bad(`${at}.params`, 'must be a list of at most 16 numbers');
+        else if (!params.every((n) => typeof n === 'number' && Number.isFinite(n))) bad(`${at}.params`, 'must be numbers');
+      }
+      range('scale', 0.25, 1);
+      flag('feedback');
+    } else if (v.type === 'tree') {
+      fileIn(`${at}.tree`, v.tree, '.json');
+    } else if (v.color !== undefined && v.color !== null) {
+      if (typeof v.color !== 'string' || !(COLOR_ROLES.includes(v.color) || HEX.test(v.color.trim()))) {
+        bad(`${at}.color`, 'must be a colour role (like surface) or #RRGGBB');
+      }
+    }
+  };
+
+  known(player, 'player', ['background', 'artworkColors', 'wide', 'phone', 'tv'], 'a player option');
+  if (player.background !== undefined && player.background !== null) background(player.background, 'player.background');
+  if (player.artworkColors !== undefined && player.artworkColors !== null && typeof player.artworkColors !== 'boolean') {
+    bad('player.artworkColors', 'must be true or false');
+  }
+  for (const kind of ['wide', 'phone', 'tv']) {
+    const at = `player.${kind}`;
+    const v = player[kind];
+    if (v === undefined || v === null) continue;
+    if (typeof v === 'string') {
+      fileIn(at, v, '.json');
+      continue;
+    }
+    if (!isObject(v)) {
+      bad(at, 'must be a tree file or { "tree" | "page", "background" }');
+      continue;
+    }
+    known(v, at, ['tree', 'page', 'background'], 'a layout option');
+    const tree = v.tree ?? null;
+    const page = v.page ?? null;
+    if (tree !== null && page !== null) bad(at, 'takes a "tree" or a "page", not both');
+    else if (tree !== null) fileIn(`${at}.tree`, tree, '.json');
+    else if (page !== null) {
+      if (typeof page !== 'string' || !page.trim()) bad(`${at}.page`, "must be the name of a page of the theme's script");
+      else if (!hasScript) bad(`${at}.page`, 'needs the theme\'s script: add "entry" to elbert-plugin.json');
+    }
+    if (v.background !== undefined && v.background !== null) background(v.background, `${at}.background`);
   }
   return problems;
 }

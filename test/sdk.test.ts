@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { DevServer, Outputs } from '../bin/dev';
-import { init } from '../bin/init';
+import { defaultSdk, init, normalizeSdk, reactFolder, reactSpec } from '../bin/init';
 import { validateLayout } from '../bin/layout';
 import { lintSource, validateManifest } from '../bin/manifest';
 import { validateTheme } from '../bin/theme';
@@ -78,7 +78,7 @@ describe('source lint', () => {
 describe('init, check, build and pack', () => {
   test('a scaffolded plugin builds and packs into a valid package', async () => {
     const dir = path.join(tmp('init'), 'Radio Free');
-    const made = init({ dir, force: false, sdk: `file:${sdkDir}` });
+    const made = init({ dir, force: false, sdk: '^2.0.0' });
     expect(made.id).toBe('com.example.radio-free');
     expect(made.name).toBe('Radio Free');
     expect(made.files).toContain('src/index.tsx');
@@ -86,7 +86,7 @@ describe('init, check, build and pack', () => {
     // Refuses to scaffold over a non-empty folder, and never overwrites a file.
     expect(() => init({ dir, force: false })).toThrow(/not empty/);
     fs.writeFileSync(path.join(dir, 'README.md'), 'mine');
-    expect(init({ dir, force: true }).files).not.toContain('README.md');
+    expect(init({ dir, force: true, sdk: '^2.0.0' }).files).not.toContain('README.md');
     expect(fs.readFileSync(path.join(dir, 'README.md'), 'utf8')).toBe('mine');
     expect(() => init({ dir: tmp('badid'), id: 'Nope', force: false })).toThrow(/not a valid id/);
 
@@ -109,6 +109,77 @@ describe('init, check, build and pack', () => {
     expect(bundle).toContain('elbert.ui.setRoutes');
     expect(bundle).not.toMatch(/^import /m); // one self-contained script
     expect(fs.existsSync(path.join(dir, 'dist/plugin.js.map'))).toBe(true);
+  });
+
+  test('a scaffolded React plugin builds, with its stylesheet beside the script', () => {
+    const dir = path.join(tmp('init-react'), 'Tiny Deck');
+    // From a checkout: both packages are packed into vendor/ (a folder dependency would bring its dev
+    // dependencies, every UI library @evolvedmesh/elbert-react is tested against).
+    const made = init({ dir, force: false, react: true, sdk: `file:${sdkDir}` });
+    expect(made.files).toEqual(expect.arrayContaining(['src/index.tsx', 'src/app.css']));
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    const version = JSON.parse(fs.readFileSync(path.join(sdkDir, 'package.json'), 'utf8')).version;
+    // Named by version and content, so a changed SDK is a new name that `bun install` picks up.
+    const v = version.replace(/\./g, '\\.');
+    expect(pkg.dependencies['@evolvedmesh/elbert-plugin-sdk']).toMatch(new RegExp(`^file:\\./vendor/([a-z-]+-)?elbert-plugin-sdk-${v}-[0-9a-f]{8}\\.tgz$`));
+    expect(pkg.dependencies['@evolvedmesh/elbert-react']).toMatch(new RegExp(`^file:\\./vendor/([a-z-]+-)?elbert-react-${v}-[0-9a-f]{8}\\.tgz$`));
+    expect(fs.existsSync(path.join(dir, pkg.dependencies['@evolvedmesh/elbert-react'].slice(5)))).toBe(true);
+    expect(pkg.dependencies.react).toBeDefined();
+
+    // Linked as `bun install` would: the SDK, @evolvedmesh/elbert-react and the one React it uses.
+    const reactPkg = reactFolder(sdkDir);
+    // Wherever Bun put React for the React package: its own node_modules or the workspace's.
+    const from = (name: string) => path.dirname(Bun.resolveSync(`${name}/package.json`, reactPkg));
+    fs.mkdirSync(path.join(dir, 'node_modules', path.dirname('@evolvedmesh/elbert-plugin-sdk')), { recursive: true });
+    fs.symlinkSync(sdkDir, path.join(dir, 'node_modules/@evolvedmesh/elbert-plugin-sdk'));
+    fs.symlinkSync(reactPkg, path.join(dir, 'node_modules/@evolvedmesh/elbert-react'));
+    fs.symlinkSync(from('react'), path.join(dir, 'node_modules/react'));
+    fs.symlinkSync(from('react-dom'), path.join(dir, 'node_modules/react-dom'));
+    const r = Bun.spawnSync(['bun', path.join(sdkDir, 'bin/elbert-plugin.ts'), 'build'], {
+      cwd: dir,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    const css = fs.readFileSync(path.join(dir, 'dist/plugin.css'), 'utf8');
+    expect(css).toContain('var(--elbert-primary)');
+    const script = fs.readFileSync(path.join(dir, 'dist/plugin.js'), 'utf8');
+    expect(script).not.toContain('process.env');
+    // `@evolvedmesh/elbert-react`'s document is in it (each page's container is marked with its name).
+    expect(script).toContain('data-elbert-page');
+  });
+
+  test('a new project depends on the SDK from wherever init came from', () => {
+    // A checkout: the folder (init packs it into vendor/).
+    expect(defaultSdk(path.join(sdkDir, 'bin'))).toBe(`file:${sdkDir}`);
+    // `bunx -p <tarball>` installs the CLI under its bin's name and records where it came from.
+    const fromInstaller = (spec: string, name = 'elbert-plugin') => {
+      const owner = tmp('bunx');
+      fs.writeFileSync(path.join(owner, 'package.json'), JSON.stringify({ dependencies: { [name]: spec } }));
+      const bin = path.join(owner, 'node_modules', name, 'bin');
+      fs.mkdirSync(bin, { recursive: true });
+      return { owner, sdk: defaultSdk(bin) };
+    };
+    const url = 'https://github.com/evolvedmesh/elbert/releases/latest/download/elbert-plugin-sdk.tgz';
+    expect(fromInstaller(url).sdk).toBe(url);
+    expect(fromInstaller('/somewhere/elbert-plugin-sdk.tgz').sdk).toBe('file:/somewhere/elbert-plugin-sdk.tgz');
+    const local = fromInstaller('file:vendor/elbert-plugin-sdk-2.0.0.tgz', '@evolvedmesh/elbert-plugin-sdk');
+    expect(local.sdk).toBe(`file:${path.join(local.owner, 'vendor/elbert-plugin-sdk-2.0.0.tgz')}`);
+    // From the registry: the same version.
+    expect(fromInstaller('^2.0.0', '@evolvedmesh/elbert-plugin-sdk').sdk).toMatch(/^\^\d/);
+
+    // `--sdk` as typed: a path is made absolute (package.json is elsewhere), a URL or a range is kept.
+    expect(normalizeSdk('./elbert-plugin-sdk.tgz', '/work')).toBe('file:/work/elbert-plugin-sdk.tgz');
+    expect(normalizeSdk('../elbert/packages/plugin-sdk', '/work/x')).toBe('file:/work/elbert/packages/plugin-sdk');
+    expect(normalizeSdk('file:sdk.tgz', '/work')).toBe('file:/work/sdk.tgz');
+    expect(normalizeSdk(url)).toBe(url);
+    expect(normalizeSdk('^2.1.0')).toBe('^2.1.0');
+
+    // @evolvedmesh/elbert-react comes from beside it.
+    expect(reactSpec(url)).toBe('https://github.com/evolvedmesh/elbert/releases/latest/download/elbert-react.tgz');
+    expect(reactSpec('file:./vendor/elbert-plugin-sdk-2.0.0.tgz')).toBe('file:./vendor/elbert-react-2.0.0.tgz');
+    expect(reactSpec('file:/src/elbert/packages/plugin-sdk')).toBe('file:/src/elbert/packages/react');
+    expect(reactSpec('^2.0.0')).toBe('^2.0.0');
   });
 
   test('check names what is wrong and exits non-zero', () => {
@@ -285,6 +356,36 @@ describe('the docs', () => {
         const target = (match[1] as string).split('#')[0] as string;
         if (target && !fs.existsSync(path.resolve(path.dirname(file), target))) {
           broken.push(`${path.relative(sdkDir, file)} → ${match[1]}`);
+        }
+      }
+    }
+    expect(broken).toEqual([]);
+  });
+
+  test('every #anchor names a heading', () => {
+    // GitHub's ids: lower case, punctuation dropped, spaces to hyphens.
+    const slug = (h: string) =>
+      h
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+        .replace(/\s/g, '-');
+    const headings = (file: string) =>
+      new Set(
+        [
+          ...fs
+            .readFileSync(file, 'utf8')
+            .replace(/```[\s\S]*?```/g, '')
+            .matchAll(/^#{1,6} (.+)$/gm),
+        ].map((m) => slug(m[1] as string)),
+      );
+    const broken: string[] = [];
+    for (const file of files) {
+      const text = fs.readFileSync(file, 'utf8');
+      for (const match of text.matchAll(/\]\((?!https?:|mailto:)([^)\s#]*)#([^)\s]+)\)/g)) {
+        const target = match[1] ? path.resolve(path.dirname(file), match[1]) : file;
+        if (fs.existsSync(target) && !headings(target).has(match[2] as string)) {
+          broken.push(`${path.relative(sdkDir, file)} → ${match[0].slice(1)}`);
         }
       }
     }

@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ServerWebSocket } from 'bun';
+import { type Bundle, bundle } from './bundle';
 import { themeFiles } from './theme';
 
 // biome-ignore lint/suspicious/noExplicitAny: the manifest is untrusted JSON.
@@ -92,27 +93,19 @@ export async function dev(o: DevOptions) {
       }
       const changed: string[] = [];
       changed.push(...staticFiles(o.root, m, outputs));
-      // A theme has no code, so nothing to bundle; its files were just written.
-      const result =
-        m.type === 'theme'
-          ? { success: true, logs: [], outputs: [] }
-          : await Bun.build({
-              root: o.root,
-              entrypoints: [path.resolve(o.root, o.entry)],
-              format: 'iife',
-              target: 'browser',
-              sourcemap: 'external',
-              naming: m.entry,
-              // Failures come back in result.logs; a throw would end the loop.
-              throw: false,
-            });
-      if (!result.success) {
+      // A theme without a script has nothing to bundle; its files were just written.
+      const result: Bundle =
+        typeof m.entry === 'string' && o.entry
+          ? await bundle({ root: o.root, entry: o.entry, out: m.entry, mode: 'development' })
+          : { ok: true, logs: [], files: new Map(), css: '' };
+      if (!result.ok) {
         return fail(result.logs.map(formatBuildLog).join('\n\n') || 'The build failed.');
       }
-      for (const out of result.outputs) {
-        const rel = out.kind === 'sourcemap' ? `${m.entry}.map` : m.entry;
-        if (outputs.write(rel, new Uint8Array(await out.arrayBuffer()))) changed.push(rel);
+      for (const [rel, bytes] of result.files) {
+        if (outputs.write(rel, bytes)) changed.push(rel);
       }
+      // CSS no longer imported anywhere: its file goes too.
+      if (result.css && !result.files.has(result.css) && outputs.remove(result.css)) changed.push(result.css);
       for (const log of result.logs) console.warn(yellow(formatBuildLog(log)));
       outputs.clearBuildError();
       server?.broadcast({ t: 'build', ok: true });
@@ -218,6 +211,15 @@ export class Outputs {
     fs.writeFileSync(tmp, bytes);
     fs.renameSync(tmp, abs);
     this.hashes.set(rel, hash);
+    return true;
+  }
+
+  /** Removes [rel] if it is there; true when it was. */
+  remove(rel: string): boolean {
+    const abs = path.join(this.dir, rel);
+    this.hashes.delete(rel);
+    if (!fs.existsSync(abs)) return false;
+    fs.rmSync(abs, { force: true });
     return true;
   }
 
